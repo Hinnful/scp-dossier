@@ -24,7 +24,7 @@ data class Trip(val done: Int, val total: Int, val running: Boolean, val note: S
 const val TRIP_SIZE = 20
 
 /** Raise it when the catalog starts to keep other pages: an updated app then reloads it at once. */
-private const val CATALOG_SHAPE = 2
+private const val CATALOG_SHAPE = 3
 
 sealed interface Update {
     data object Idle : Update
@@ -67,7 +67,8 @@ class App : Application() {
 
     private fun show(rows: List<ArticleRow>) {
         pages.updated = rows.associate { it.id to it.updated }
-        catalog.value = Catalog(rows, ratings)
+        pages.created = rows.filter { it.id.startsWith(PART) }.associate { it.id to it.created }
+        catalog.value = Catalog(rows.filter { !it.id.startsWith(PART) }, ratings)
     }
 
     fun refresh(): Job = scope.launch {

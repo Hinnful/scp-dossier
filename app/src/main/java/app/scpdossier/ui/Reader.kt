@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -56,16 +57,20 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
     var view by remember { mutableStateOf<ArticleView?>(null) }
     var author by remember { mutableStateOf(false) }
 
-    SystemBars(bar, dark)
+    val plain = if (dark) Color(0xFF121212) else Color.White
+    var paper by remember { mutableStateOf(plain) }
+    SystemBars(bar, paper.luminance() < .4f)
     val barHeight = barHeight()
     LaunchedEffect(attempt) {
         load = Load.Wait
         load = try {
-            val p = m.app.pages.load(id)
+            val state = m.app.dao.state(id) ?: StateRow(id)
+            val saved = state.position?.let { org.json.JSONObject(it).optInt("part") } ?: 0
+            val p = m.app.pages.load(id, opened.part ?: if (state.read) 0 else saved)
             val to = p.redirect?.let { Pages.articleId(Uri.parse(SITE).buildUpon().path(it.substringAfter(".net")).build()) }
             if (to != null && to != id) { m.replaceTop(to); return@LaunchedEffect }
             m.markSeen(id, p.title)
-            Load.Ready(p, m.app.dao.state(id) ?: StateRow(id))
+            Load.Ready(p, if (p.part == saved) state else state.copy(position = null))
         } catch (e: NoSuchPage) { Load.Failed("Такой страницы на сайте нет") }
         catch (e: HttpCode) { Load.Failed("Сайт ответил ошибкой ${e.code}") }
         catch (e: NotSaved) { Load.Failed("Статья не сохранена. Чтобы открыть её, нужен интернет.") }
@@ -77,7 +82,7 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
         if (v != null && v.canGoBack()) v.goBack() else m.back()
     }
 
-    Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF121212) else Color.White)) {
+    Box(Modifier.fillMaxSize().background(paper)) {
         when (val l = load) {
             Load.Wait -> { SiteBar({ HeaderTitle(short(m, id, "")) }, back = m::back); CircularProgressIndicator(Modifier.align(Alignment.Center)) }
             is Load.Failed -> {
@@ -107,12 +112,13 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
                             v = ArticleView(c, m.app.pages, l.page, dark, siteStyle, object : ArticleEvents {
                                 override fun shown() { v.post { shown = true } }
                                 override fun tap() { v.post { bar = !bar } }
-                                override fun end() { m.markRead(id) }
-                                override fun position(json: String) { v.post { position = json }; m.savePosition(id, l.page.title, json) }
-                                override fun loaded() { m.markReady(id) }
+                                override fun end() { if (l.page.part == l.page.parts - 1) m.markRead(id) }
+                                override fun position(json: String) { v.post { position = json }; m.savePosition(l.page, json) }
+                                override fun background(color: Int) { v.post { if (siteStyle) { paper = Color(color); v.setBackgroundColor(color) } else paper = plain } }
+                                override fun loaded() { if (l.page.parts == 1) m.markReady(id) }
                                 override fun link(uri: Uri) {
                                     val to = Pages.articleId(uri)
-                                    if (to != null) m.open(to, uri.fragment) else openInBrowser(context, siteLink(uri))
+                                    if (to != null) m.open(to, uri.fragment, Pages.part(uri) ?: if (to == id && l.page.parts > 1) 0 else null) else openInBrowser(context, siteLink(uri))
                                 }
                             }, note)
                             v.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -174,6 +180,7 @@ private fun ReaderBar(m: AppModel, page: Page, dark: Boolean, bookmarked: Boolea
                     DropdownMenuItem({ Text("Поделиться") }, { menu = false; share(context, page.id, page.title) })
                     DropdownMenuItem({ Text(if (read) "Снять отметку о прочтении" else "Отметить прочитанным") }, { menu = false; m.setRead(page.id, page.title, !read) })
                     if (dark) DropdownMenuItem({ Text("Оформление сайта") }, { menu = false; onSiteStyle() }, trailingIcon = { if (siteStyle) Icon(Icons.Filled.Check, "Включено") })
+                    if (page.part > 0) DropdownMenuItem({ Text("К первой части") }, { menu = false; m.open(page.id, part = 0) })
                     DropdownMenuItem({ Text("Открыть в браузере") }, { menu = false; openInBrowser(context, Uri.parse("$SITE/${page.id}")) })
                     DropdownMenuItem({ Text("Автор и лицензия") }, { menu = false; onAuthor() })
                 }

@@ -11,8 +11,15 @@ import app.scpdossier.ui.ArticleView
 class Offline(private val app: App) {
     /** False when the page did not finish loading. Throws what [app.scpdossier.data.Pages.load] throws. */
     suspend fun save(id: String): Boolean {
-        val page = app.pages.load(id)
-        val ok = withContext(Dispatchers.Main) {
+        val first = app.pages.load(id, whole = true)
+        if (!show(first)) return false
+        for (i in 1 until first.parts) if (!show(app.pages.load(id, i))) return false
+        app.pages.markReady(id)
+        return true
+    }
+
+    private suspend fun show(page: app.scpdossier.data.Page): Boolean {
+        return withContext(Dispatchers.Main) {
             val done = CompletableDeferred<Unit>()
             val view = ArticleView(app, app.pages, page, dark = false, siteStyle = true, object : ArticleEvents {
                 override fun loaded() { done.complete(Unit) }
@@ -34,7 +41,5 @@ class Offline(private val app: App) {
                 view.destroy()
             }
         }
-        if (ok) app.pages.markReady(id)
-        return ok
     }
 }

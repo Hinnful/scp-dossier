@@ -23,20 +23,48 @@
   const pictures = [...root.querySelectorAll('img, iframe')];
   pictures.forEach(i => i.addEventListener('load', () => unfloat(i)));
 
+  // Average brightness of a picture: 0..255, or null when a good part of it is transparent.
+  async function sample(src) {
+    const bitmap = await createImageBitmap(await (await fetch(src)).blob(), { resizeWidth: 32, resizeHeight: 32 });
+    const c = new OffscreenCanvas(32, 32).getContext('2d');
+    c.drawImage(bitmap, 0, 0);
+    const d = c.getImageData(0, 0, 32, 32).data;
+    let clear = 0, solid = 0, sum = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 40) { clear++; continue; }
+      solid += d[i + 3]; sum += d[i + 3] * (0.21 * d[i] + 0.72 * d[i + 1] + 0.07 * d[i + 2]);
+    }
+    return { clear, light: solid ? sum / solid : 0, solid };
+  }
+  // Darkening turns the text white but leaves light gradients and pictures under it.
+  async function under(e) {
+    const cs = getComputedStyle(e), b = cs.backgroundImage;
+    if (!e.innerText || !e.innerText.trim()) return;
+    // Colours of middle brightness are left as they are too.
+    const m = cs.backgroundColor.match(/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)/);
+    const own = m && (m[4] === undefined || +m[4] > .6) ? .21 * m[1] + .72 * m[2] + .07 * m[3] : 0;
+    if (own > 115 && own < 207) { e.style.setProperty('color-scheme', 'only light'); return; }
+    if (b === 'none') return;
+    let light = false;
+    if (b.includes('gradient')) {
+      const colors = [...b.matchAll(/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)/g)].filter(m => m[4] === undefined || +m[4] > .5);
+      light = colors.length > 0 && colors.reduce((s, m) => s + .21 * m[1] + .72 * m[2] + .07 * m[3], 0) / colors.length > 140;
+    } else {
+      const u = b.match(/url\("(https?:[^"]+)"\)/);
+      try { const s = u && await sample(u[1]); light = !!s && s.clear < 200 && s.light > 140; } catch (e) { /* not a picture we can read */ }
+    }
+    if (!light) return;
+    if (e.offsetHeight <= 120) e.style.setProperty('color-scheme', 'only light');
+    else e.style.setProperty('background-image', 'none', 'important');
+  }
+  if (window.darkPage) addEventListener('load', () => root.querySelectorAll('*').forEach(under));
+
   // Dark drawings on a transparent background vanish on a dark page: they get a light one.
   async function light(img) {
     if (!window.darkPage || img.width < 60 || !/^https?:/.test(img.src)) return;
     try {
-      const bitmap = await createImageBitmap(await (await fetch(img.src)).blob(), { resizeWidth: 32, resizeHeight: 32 });
-      const c = new OffscreenCanvas(32, 32).getContext('2d');
-      c.drawImage(bitmap, 0, 0);
-      const d = c.getImageData(0, 0, 32, 32).data;
-      let clear = 0, solid = 0, sum = 0;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3] < 40) { clear++; continue; }
-        solid += d[i + 3]; sum += d[i + 3] * (0.21 * d[i] + 0.72 * d[i + 1] + 0.07 * d[i + 2]);
-      }
-      if (clear > 200 && solid && sum / solid < 90) img.classList.add('app-light');
+      const s = await sample(img.src);
+      if (s.clear > 200 && s.solid && s.light < 90) img.classList.add('app-light');
     } catch (e) { /* An SVG without a size or a missing file stays as it is. */ }
   }
   root.querySelectorAll('img').forEach(i => i.complete && i.naturalWidth ? light(i) : i.addEventListener('load', () => light(i)));
@@ -123,6 +151,11 @@
       root.querySelectorAll('img, iframe').forEach(i => i.addEventListener('load', () => setTimeout(again, 30)));
       addEventListener('load', () => { again(); setTimeout(again, 400); });
     }
+    const paper = () => {
+      const c = [document.body, document.documentElement].map(e => getComputedStyle(e).backgroundColor.match(/[\d.]+/g).map(Number)).find(c => c.length < 4 || c[3] > .5) || [255, 255, 255];
+      App.back(c[0] | 0, c[1] | 0, c[2] | 0);
+    };
+    paper(); addEventListener('load', () => { paper(); setTimeout(paper, 1000); });
     document.documentElement.classList.add('shown');
     ready = true;
     App.shown();

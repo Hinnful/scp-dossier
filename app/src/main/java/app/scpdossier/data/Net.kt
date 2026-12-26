@@ -17,6 +17,8 @@ const val MEDIA = "https://files.scpfoundation.net"
 /** Sent with every request, so the site can tell what this client is. */
 val USER_AGENT = "SCPDossier/${BuildConfig.VERSION_NAME} (Android; +https://github.com/Hinnful/scp-dossier)"
 
+const val PART = "fragment:"
+
 class HttpCode(val code: Int) : IOException("HTTP $code")
 
 object Net {
@@ -75,6 +77,8 @@ object Net {
         }
         j.endObject()
         val tale = "структура:рассказ" in tags
+        // Parts of articles are not listed, but their dates give the order of the parts.
+        if (id.startsWith(PART)) return ArticleRow(id, title, false, "", created, updated, 0.0, 0, true)
         if (id.isEmpty() || ':' in id || !(tale || "структура:объект" in tags || isInfo(id, tags))) return null
         return ArticleRow(id, title.trim(), tale && "структура:объект" !in tags, tags.joinToString("|"), created, updated, stars, votes, hidden)
     }

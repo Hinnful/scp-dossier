@@ -30,8 +30,11 @@ data class Listing(val found: List<Article>, val inText: List<Article>, val read
     val all get() = found + inText
 }
 
-/** One opened article; the anchor is the part of the address after '#'. */
-data class Opened(val id: String, val anchor: String? = null)
+/**
+ * One opened article; the anchor is the part of the address after '#'.
+ * [part] is for articles in parts, null opens the one where the reader stopped.
+ */
+data class Opened(val id: String, val anchor: String? = null, val part: Int? = null)
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class AppModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
@@ -50,7 +53,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     val notices = MutableSharedFlow<Notice>(extraBufferCapacity = 4)
     val filters = MutableStateFlow(readFilters())
     val listState = LazyListState(app.prefs.getInt("listIndex", 0), app.prefs.getInt("listOffset", 0))
-    val opened = MutableStateFlow(saved.get<ArrayList<String>>("opened").orEmpty().map { Opened(it) })
+    val opened = MutableStateFlow(saved.get<ArrayList<String>>("opened").orEmpty().map { s -> Opened(s.substringBefore('|'), part = s.substringAfter('|', "").toIntOrNull()) })
     val states = app.dao.states().map { l -> l.associateBy { it.id } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     private fun textHits(query: Flow<String>) = query.map { it.trim() }.distinctUntilChanged().flatMapLatest { q ->
@@ -101,7 +104,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
         viewModelScope.launch {
             listing.filterNotNull().map { it.key }.distinctUntilChanged().drop(1).collect { listState.scrollToItem(0) }
         }
-        viewModelScope.launch { opened.collect { saved["opened"] = ArrayList(it.map(Opened::id)) } }
+        viewModelScope.launch { opened.collect { saved["opened"] = ArrayList(it.map { o -> o.id + (o.part?.let { n -> "|$n" } ?: "") }) } }
         viewModelScope.launch { tab.collect { saved["tab"] = it.ordinal } }
         viewModelScope.launch { query.collect { saved["query"] = it } }
         viewModelScope.launch { section.collect { saved["section"] = it } }
@@ -167,7 +170,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
         app.scope.launch { ids.forEach { app.dao.edit(it, f) } }
         notices.tryEmit(Notice(text) { app.scope.launch { old.forEach { o -> app.dao.edit(o.id) { it.copy(read = o.read, openedAt = o.openedAt, downloadedAt = o.downloadedAt, seenAt = o.seenAt) } } } })
     }
-    fun open(id: String, anchor: String? = null) { opened.value += Opened(id, anchor) }
+    fun open(id: String, anchor: String? = null, part: Int? = null) { opened.value += Opened(id, anchor, part) }
     fun replaceTop(id: String) { opened.value = opened.value.dropLast(1) + Opened(id) }
     fun back() { opened.value = opened.value.dropLast(1) }
 
@@ -196,10 +199,13 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     fun markSeen(id: String, title: String) = app.scope.launch { app.dao.edit(id) { it.copy(seenAt = System.currentTimeMillis(), title = it.title ?: title) } }
     fun markRead(id: String) = app.scope.launch { app.dao.edit(id) { it.copy(read = true) } }
     fun markReady(id: String) = app.scope.launch { app.pages.markReady(id) }
-    fun savePosition(id: String, title: String, json: String) = app.scope.launch {
-        val percent = org.json.JSONObject(json).optInt("percent")
+    fun savePosition(page: Page, json: String) = app.scope.launch {
+        val id = page.id; val title = page.title
+        val j = org.json.JSONObject(json)
+        val percent = (page.part * 100 + j.optInt("percent")) / page.parts
+        if (page.parts > 1) j.put("part", page.part)
         app.dao.edit(id) {
-            it.copy(position = json, percent = percent, title = it.title ?: title, openedAt = if (percent > 0) System.currentTimeMillis() else it.openedAt)
+            it.copy(position = j.toString(), percent = percent, title = it.title ?: title, openedAt = if (percent > 0) System.currentTimeMillis() else it.openedAt)
         }
     }
     fun setSiteStyle(id: String, on: Boolean) = app.scope.launch { app.dao.edit(id) { it.copy(siteStyle = on) } }

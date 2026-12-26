@@ -22,7 +22,9 @@ body { overflow-x: hidden; }
 .app-table { overflow-x: auto; max-width: 100%; }
 .yui-navset .yui-nav { white-space: normal !important; }
 .app-block { float: none !important; margin: 0 auto 1em !important; }
-img.app-light { background: #dcdcdc !important; border-radius: 4px; }
+img.app-light { color-scheme: only light; background: #dcdcdc !important; border-radius: 4px; }
+/* The site keeps a line of the contents whole, and a phone cuts it. */
+#page-content .content-toc, #page-content #toc { white-space: normal !important; float: none !important; max-width: 100% !important; box-sizing: border-box; }
 .app-site-only { opacity: .6; }
 
 /* Article in the app's own look. */
@@ -40,4 +42,4 @@ html.app .yui-navset .yui-nav li a, html.app .yui-navset .yui-nav li a em { back
 html.app .yui-navset .yui-nav li.selected a, html.app .yui-navset .yui-nav li.selected a em { background-color: #5a5d66 !important; color: #fff !important; }
 html.app .yui-navset .yui-nav li a { border-color: #c9cbd1 !important; }
 /* On phones the site breaks table text at any letter; a wide table scrolls here instead. */
-html.app #page-content table, html.app #page-content td, html.app #page-content th { word-break: normal !important; }
+#page-content table, #page-content td, #page-content th { word-break: normal !important; }

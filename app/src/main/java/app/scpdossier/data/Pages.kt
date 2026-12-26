@@ -27,6 +27,11 @@ class Page(
     val frames: Map<String, String>,
     val authors: List<String>,
     val redirect: String?,
+    /** For an article in parts: which one this is and how many there are. */
+    val part: Int = 0,
+    val parts: Int = 1,
+    /** Page and text of the part: its own files lie at its own address. */
+    val fragment: Pair<String, String>? = null,
 )
 
 private const val DAY = 86_400_000L
@@ -78,10 +83,23 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
         return if (old!!.first.mime == "none") null else JSONObject(String(old.second))
     }
 
-    suspend fun load(id: String): Page = withContext(Dispatchers.IO) {
+    /** [part] chooses a part of an article in parts, [whole] saves the text of all of them. */
+    suspend fun load(id: String, part: Int = 0, whole: Boolean = false): Page = withContext(Dispatchers.IO) {
         val src = source(id, id, titleOf(id)?.let { updated[id] }, DAY) ?: throw NoSuchPage()
         val title = src.optString("title", id)
-        val text = lists(src.getString("source"))
+        var raw = src.getString("source")
+        var number = 0; var parts = 1; var fragment: Pair<String, String>? = null
+        Fragments.order(raw)?.let { order ->
+            val kids = src.optJSONArray("children") ?: JSONArray()
+            val ids = Fragments.sort(List(kids.length()) { kids.getString(it) }, order) { created[it] }
+            if (ids.isEmpty()) return@let
+            if (whole) for (i in ids) source(i, id, null, 7 * DAY)
+            val chosen = if (order == Fragments.Order.Random) ids.random() else { number = part.coerceIn(ids.indices); parts = ids.size; ids[number] }
+            val piece = source(chosen, id, null, 7 * DAY)
+            fragment = chosen to piece?.getString("source").orEmpty()
+            raw = Fragments.fill(raw, piece?.optString("title").orEmpty(), piece?.getString("source").orEmpty())
+        }
+        val text = lists(raw)
         val includes = JSONObject()
         val input = JSONObject()
             .put("page", id).put("title", title).put("source", text)
@@ -108,6 +126,7 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
             frames.keys().asSequence().associateWith { frames.getString(it) },
             List(authors.length()) { authors.getJSONObject(it).optString("name") }.filter { it.isNotEmpty() },
             out.optString("redirect").takeIf { !out.isNull("redirect") && it.isNotEmpty() },
+            number, parts, fragment,
         )
     }
 
@@ -115,6 +134,7 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
 
     /** Catalog's updatedAt for each page: a saved copy with the same stamp needs no request. */
     @Volatile var updated: Map<String, String> = emptyMap()
+    @Volatile var created: Map<String, String> = emptyMap()
 
     /** Titles for links without their own text: [[[scp-173]]] and [[[scp-173|]]]. */
     private fun titles(text: String, includes: JSONObject): JSONObject {
@@ -143,7 +163,9 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
             val (hash, id) = path.substringAfterLast('/').let { it.substringBefore('-') to it.substringAfter('-') }
             page.frames[hash]?.let { return ok("text/html", (frameScript(id) + it).toByteArray()) }
         }
+        val own = page.fragment?.takeIf { (_, text) -> ours && path.startsWith("/local--files/${page.id}/") && text.contains(path.substringAfterLast('/')) }?.first
         val target = when {
+            own != null -> "$MEDIA/local--files/$own/" + url.encodedPath.orEmpty().substringAfterLast('/')
             ours && path.startsWith("/local--") -> MEDIA + url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
             ours && path.startsWith("/-/static/") -> SITE + url.encodedPath
             ours -> return empty(404)
@@ -216,11 +238,14 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
             "scpfoundation.ru", "www.scpfoundation.ru", "scp-ru.wikidot.com", "scp-ru.wdfiles.com",
         )
 
+        /** Number of the part in an address like /scp-6000/offset/2. */
+        fun part(u: Uri): Int? = u.pathSegments.filter { it.isNotEmpty() }.let { if (it.size == 3 && it[1] == "offset") it[2].toIntOrNull() else null }
+
         /** Page id when the address leads to an article, null when it must open in the browser. */
         fun articleId(u: Uri): String? {
             if (u.host !in SITE_HOSTS || u.query != null) return null
             val p = u.pathSegments.filter { it.isNotEmpty() }
-            if (p.isEmpty() || (p.size > 1 && p[1] != "noredirect")) return null
+            if (p.isEmpty() || (p.size > 1 && p[1] != "noredirect" && part(u) == null)) return null
             val id = p[0].lowercase()
             if (id == "-" || id == "api" || id.startsWith("local--") || id.startsWith("forum") || id.startsWith("system:")) return null
             return id

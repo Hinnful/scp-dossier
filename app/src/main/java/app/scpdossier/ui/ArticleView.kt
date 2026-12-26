@@ -26,6 +26,8 @@ interface ArticleEvents {
     fun position(json: String) {}
     fun link(uri: Uri) {}
     fun loaded() {}
+    /** Colour of the page itself, for the strips above and below it. */
+    fun background(color: Int) {}
 }
 
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
@@ -60,6 +62,7 @@ class ArticleView(
         @JavascriptInterface fun shown() = events.shown()
         @JavascriptInterface fun tap() = events.tap()
         @JavascriptInterface fun end() = events.end()
+        @JavascriptInterface fun back(r: Int, g: Int, b: Int) = events.background(android.graphics.Color.rgb(r, g, b))
         @JavascriptInterface fun pos(json: String) = events.position(json)
     }
 
@@ -105,7 +108,7 @@ private fun document(c: Context, p: Page, siteStyle: Boolean, position: String?,
 <link rel="stylesheet" href="/-/static/scp-base.css">
 <link rel="stylesheet" href="/-/static/app.css">
 <style>$css</style>
-<style>body,#container-wrap-wrap,#container-wrap,#container{background:#fff none}
+<style>body{background:#fff none}div#container-wrap{background:none}body,html{background-image:none!important}
 /* The site sets 11.5px for phones. Styles inside an article come later and still win. */
 body,#page-content{font-size:16px}</style>
 <script>window.savedPosition=$saved;window.darkPage=$dark;</script>

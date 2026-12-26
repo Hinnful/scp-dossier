@@ -12,8 +12,15 @@ object ListPages {
     private const val MOST = 300
 
     fun expand(text: String, articles: Collection<Article>): String =
-        if (!text.contains("ListPages", ignoreCase = true)) text
-        else module.replace(text) { m -> list(m.groupValues[1], m.groupValues[2], articles) ?: m.value }
+        if (!text.contains("ListPages", ignoreCase = true) && !text.contains("CountPages", ignoreCase = true)) text
+        else module.replace(countModule(text, articles)) { m -> list(m.groupValues[1], m.groupValues[2], articles) ?: m.value }
+
+    private val count = Regex("""\[\[module\s+CountPages\b([^\]]*)]](.*?)\[\[/module]]""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private fun countModule(text: String, articles: Collection<Article>) = count.replace(text) { m ->
+        val p = param.findAll(m.groupValues[1]).associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
+        val fits = if (p.keys.all { it == "tags" || it == "category" }) p["tags"]?.let(::tags) else null
+        if (fits == null) m.value else m.groupValues[2].trim('\n', '\r').replace(Regex("%%(total|count)%%", RegexOption.IGNORE_CASE), articles.count(fits).toString())
+    }
 
     private fun list(params: String, body: String, articles: Collection<Article>): String? {
         val p = param.findAll(params).associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
