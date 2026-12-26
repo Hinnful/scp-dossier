@@ -1,10 +1,22 @@
 package app.scpdossier.data
 
+private val INFO_TAGS = setOf("структура:хаб", "структура:лор", "структура:личное_дело", "структура:свор_формат", "структура:дополнение")
+private val INFO_IDS = setOf("object-classes", "personals", "goi-formats", "scp-objects-classification", "logs-of-anomalies")
+
+/** Pages about the Foundation: hubs, lore, personnel files, documents of other organizations and logs. */
+fun isInfo(id: String, tags: List<String>) = "структура:объект" !in tags && "структура:рассказ" !in tags && "структура:публичный_черновик" !in tags &&
+    (id in INFO_IDS || tags.any { it in INFO_TAGS })
+
+/** scp-001 and its versions are lists of articles, but the site shows them among objects. */
+private val PROPOSALS = Regex("^scp-001(-[a-z]+)?$")
+
 /** A catalog entry prepared for the list: split title, classes, rating and its place among others. */
 class Article(row: ArticleRow, val upvotes: Int?) {
     val id = row.id
     val tale = row.tale
     val tags: List<String> = row.tags.split('|').filter { it.isNotEmpty() }
+    private val proposals = !tale && isInfo(id, tags) && PROPOSALS.matches(id)
+    val info = !tale && !proposals && isInfo(id, tags)
     val created = row.created
     val stars = row.stars
     val votes = row.votes
@@ -25,7 +37,8 @@ class Article(row: ArticleRow, val upvotes: Int?) {
     init {
         val cut = row.title.indexOf(" - ")
         when {
-            tale -> { number = null; name = row.title }
+            tale || info -> { number = null; name = row.title }
+            proposals -> { number = id.removePrefix("scp-").uppercase(); name = "Все варианты" }
             cut > 0 && row.title.startsWith("SCP-") -> { number = row.title.substring(0, cut).trim().removePrefix("SCP-"); name = row.title.substring(cut + 3).trim() }
             else -> { number = if (id.startsWith("scp-")) id.removePrefix("scp-").uppercase() else null; name = row.title }
         }
@@ -62,7 +75,7 @@ class Catalog(rows: List<ArticleRow>, ratings: Map<String, Int>) {
     private val upvotes = articles.mapNotNull { it.upvotes }.sorted().toIntArray()
 
     init {
-        val starred = articles.filter { it.upvotes == null && it.rated }
+        val starred = articles.filter { it.upvotes == null && it.rated && !it.info }
         val w = starred.map { it.weighted }.sorted().toDoubleArray()
         starred.forEach { a -> a.percentile = share(w.size) { w[it] < a.weighted } }
         articles.forEach { a -> a.upvotes?.let { a.percentile = upvotePercentile(it) } }
@@ -101,7 +114,7 @@ data class Filters(
     val extra get() = (if (kind != Kind.Objects) 1 else 0) + branches.size + tags.size
 
     fun matches(a: Article, c: Catalog, read: Set<String>) =
-        (kind == Kind.All || a.tale == (kind == Kind.Tales)) &&
+        (kind == Kind.All || !a.info && a.tale == (kind == Kind.Tales)) &&
             (classes.isEmpty() || a.classes.any { it in classes }) &&
             (branches.isEmpty() || a.branches.any { it in branches }) &&
             a.tags.containsAll(tags) &&

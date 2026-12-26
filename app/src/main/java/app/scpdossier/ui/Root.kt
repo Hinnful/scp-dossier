@@ -62,6 +62,7 @@ fun Root(m: AppModel, dark: Boolean) {
         if (t == tab) { if (t == Tab.Catalog) m.section.value = null else if (t == Tab.Mine) m.mine.value = null }
         m.tab.value = t
     }
+    ActionSheet(m)
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
@@ -97,6 +98,7 @@ fun Root(m: AppModel, dark: Boolean) {
                     Tab.Rating -> RatingScreen(m)
                     Tab.Mine -> when (p.inner?.let(MinePage::valueOf)) {
                         null -> MineScreen(m)
+                        MinePage.History -> HistoryScreen(m)
                         MinePage.Bookmarks -> BookmarksScreen(m)
                         MinePage.Downloads -> DownloadsScreen(m)
                         MinePage.Settings -> SettingsScreen(m)

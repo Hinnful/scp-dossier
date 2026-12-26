@@ -32,7 +32,7 @@ class Page(
 private const val DAY = 86_400_000L
 
 /** Downloads articles one at a time and keeps everything they need for offline reading. */
-class Pages(context: Context, private val dao: Dao, private val titleOf: (String) -> Article?) {
+class Pages(context: Context, private val dao: Dao, private val titleOf: (String) -> Article?, private val everything: () -> Collection<Article>) {
     private val dir = File(context.filesDir, "blobs").apply { mkdirs() }
 
     private fun file(key: String): File {
@@ -81,7 +81,7 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
     suspend fun load(id: String): Page = withContext(Dispatchers.IO) {
         val src = source(id, id, titleOf(id)?.let { updated[id] }, DAY) ?: throw NoSuchPage()
         val title = src.optString("title", id)
-        val text = src.getString("source")
+        val text = lists(src.getString("source"))
         val includes = JSONObject()
         val input = JSONObject()
             .put("page", id).put("title", title).put("source", text)
@@ -98,7 +98,7 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
             for (i in 0 until missing.length()) {
                 val name = missing.getString(i)
                 val inc = source(name, id, null, 7 * DAY)
-                includes.put(name, inc?.getString("source") ?: JSONObject.NULL)
+                includes.put(name, inc?.getString("source")?.let(::lists) ?: JSONObject.NULL)
             }
         }
         val frames = out.getJSONObject("html")
@@ -110,6 +110,8 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
             out.optString("redirect").takeIf { !out.isNull("redirect") && it.isNotEmpty() },
         )
     }
+
+    private fun lists(source: String) = ListPages.expand(source, everything())
 
     /** Catalog's updatedAt for each page: a saved copy with the same stamp needs no request. */
     @Volatile var updated: Map<String, String> = emptyMap()
@@ -187,6 +189,14 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
 
     private fun empty(code: Int) =
         WebResourceResponse("text/plain", "utf-8", code, "None", CORS, ByteArrayInputStream(ByteArray(0)))
+
+    /** A restored backup knows about saved articles but has no files of them. */
+    suspend fun forgetLost() = withContext(Dispatchers.IO) {
+        for (id in dao.readyPages()) if (!file("src:$id").exists()) {
+            dao.forgetPage(id)
+            if (dao.state(id)?.downloadedAt != null) dao.edit(id) { it.copy(downloadedAt = null) }
+        }
+    }
 
     suspend fun cacheSize(): Long = withContext(Dispatchers.IO) {
         val keep = dao.keptKeys().toSet()

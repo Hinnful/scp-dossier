@@ -67,7 +67,7 @@ class ArticleView(
 
     /** [top] is the height of the bar over the page, in dp. */
     fun open(position: String?, anchor: String? = null, top: Int = 0) {
-        html = document(context, page, siteStyle, position, note, top)
+        html = document(context, page, siteStyle, position, note, top, dark && !siteStyle)
         loadUrl("$SITE/${page.id}" + (anchor?.let { "#$it" } ?: ""))
     }
 
@@ -92,7 +92,7 @@ fun openInBrowser(c: Context, uri: Uri) {
     runCatching { c.startActivity(i) }
 }
 
-private fun document(c: Context, p: Page, siteStyle: Boolean, position: String?, note: Pair<String, String>?, top: Int): String {
+private fun document(c: Context, p: Page, siteStyle: Boolean, position: String?, note: Pair<String, String>?, top: Int, dark: Boolean): String {
     fun asset(n: String) = c.assets.open(n).bufferedReader().use { it.readText() }
     val title = android.text.TextUtils.htmlEncode(p.title)
     val saved = position?.replace("<", "\\u003c") ?: "null"
@@ -108,7 +108,7 @@ private fun document(c: Context, p: Page, siteStyle: Boolean, position: String?,
 <style>body,#container-wrap-wrap,#container-wrap,#container{background:#fff none}
 /* The site sets 11.5px for phones. Styles inside an article come later and still win. */
 body,#page-content{font-size:16px}</style>
-<script>window.savedPosition=$saved;</script>
+<script>window.savedPosition=$saved;window.darkPage=$dark;</script>
 <script defer src="/-/static/app.js"></script></head>
 <body id="html-body"><div id="container-wrap-wrap"><div id="container-wrap"><div id="container"><div id="content-wrap"><div id="main-content">
 <div id="page-title">$title</div>${note?.let { (color, text) -> "<div class=\"app-note\"><i style=\"background:$color\"></i>${android.text.TextUtils.htmlEncode(text)}</div>" }.orEmpty()}<div id="page-content">${p.body}</div>

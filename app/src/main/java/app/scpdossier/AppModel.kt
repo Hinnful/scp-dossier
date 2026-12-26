@@ -1,6 +1,7 @@
 package app.scpdossier
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -12,7 +13,7 @@ import app.scpdossier.data.*
 import java.io.IOException
 
 enum class Tab { Catalog, Rating, Mine }
-enum class MinePage(val label: String) { Bookmarks("Закладки"), Downloads("Скачанные"), Settings("Настройки") }
+enum class MinePage(val label: String) { History("История"), Bookmarks("Закладки"), Downloads("Скачанные"), Settings("Настройки") }
 
 /** A message at the bottom of the screen, with an optional way back. */
 class Notice(val text: String, val undo: (() -> Unit)? = null)
@@ -44,6 +45,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     /** Search over everything, opened from the catalog. */
     val searching = MutableStateFlow(saved["searching"] ?: false)
     val wideQuery = MutableStateFlow(saved["wideQuery"] ?: "")
+    /** The article whose actions are shown at the bottom. */
+    val actions = MutableStateFlow<Article?>(null)
     val notices = MutableSharedFlow<Notice>(extraBufferCapacity = 4)
     val filters = MutableStateFlow(readFilters())
     val listState = LazyListState(app.prefs.getInt("listIndex", 0), app.prefs.getInt("listOffset", 0))
@@ -89,6 +92,7 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val bookmarks = list { it.bookmarkedAt }
+    val history = list { it.seenAt }
     val downloads = list { it.downloadedAt }
     val unfinished = list { s -> s.openedAt.takeIf { !s.read } }
 
@@ -153,16 +157,43 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     fun removeUnfinished(id: String) = change(listOf(id), "Убрано из начатых") { it.copy(openedAt = null) }
     fun removeDownloads(ids: List<String>) = change(ids, if (ids.size == 1) "Убрано из скачанных" else "Убрано из скачанных: ${ids.size}") { it.copy(downloadedAt = null) }
 
+    fun removeHistory(ids: List<String>) = change(ids, if (ids.size == 1) "Убрано из истории" else "История очищена") { it.copy(seenAt = null) }
+    /** An article marked as unread is not an unfinished one. */
+    fun setRead(id: String, title: String, on: Boolean) =
+        change(listOf(id), if (on) "Отмечено прочитанным" else "Отметка снята") { it.copy(read = on, openedAt = if (on) it.openedAt else null, title = it.title ?: title) }
+
     private fun change(ids: List<String>, text: String, f: (StateRow) -> StateRow) {
-        val old = ids.mapNotNull { states.value[it] }
+        val old = ids.map { states.value[it] ?: StateRow(it) }
         app.scope.launch { ids.forEach { app.dao.edit(it, f) } }
-        notices.tryEmit(Notice(text) { app.scope.launch { old.forEach { o -> app.dao.edit(o.id) { it.copy(openedAt = o.openedAt, downloadedAt = o.downloadedAt) } } } })
+        notices.tryEmit(Notice(text) { app.scope.launch { old.forEach { o -> app.dao.edit(o.id) { it.copy(read = o.read, openedAt = o.openedAt, downloadedAt = o.downloadedAt, seenAt = o.seenAt) } } } })
     }
     fun open(id: String, anchor: String? = null) { opened.value += Opened(id, anchor) }
     fun replaceTop(id: String) { opened.value = opened.value.dropLast(1) + Opened(id) }
     fun back() { opened.value = opened.value.dropLast(1) }
 
+    fun export(to: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        val ok = runCatching {
+            val text = Backup.write(app.dao.allStates())
+            app.contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) }
+        }.isSuccess
+        notices.emit(Notice(if (ok) "Сохранено в файл" else "Не удалось записать файл"))
+    }
+
+    fun import(from: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        val rows = try {
+            Backup.read(app.contentResolver.openInputStream(from)!!.use { it.readBytes() }.decodeToString())
+        } catch (e: org.json.JSONException) {
+            notices.emit(Notice("Это не файл SCP Dossier")); return@launch
+        } catch (e: Exception) {
+            notices.emit(Notice("Не удалось прочитать файл")); return@launch
+        }
+        app.dao.merge(rows)
+        notices.emit(Notice("Восстановлено статей: ${rows.size}"))
+        app.keepBookmarks()
+    }
+
     // These writes must finish even when the screen closes right away.
+    fun markSeen(id: String, title: String) = app.scope.launch { app.dao.edit(id) { it.copy(seenAt = System.currentTimeMillis(), title = it.title ?: title) } }
     fun markRead(id: String) = app.scope.launch { app.dao.edit(id) { it.copy(read = true) } }
     fun markReady(id: String) = app.scope.launch { app.pages.markReady(id) }
     fun savePosition(id: String, title: String, json: String) = app.scope.launch {

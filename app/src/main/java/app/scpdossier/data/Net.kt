@@ -28,7 +28,7 @@ object Net {
         return r
     }
 
-    /** Streams the catalog and keeps only objects and tales. */
+    /** Streams the catalog and keeps objects, tales and pages about the Foundation. */
     suspend fun catalog(): List<ArticleRow> = runInterruptible(Dispatchers.IO) {
         get("$SITE/api/articles").use { r ->
             val rows = ArrayList<ArticleRow>(7000)
@@ -75,7 +75,7 @@ object Net {
         }
         j.endObject()
         val tale = "структура:рассказ" in tags
-        if (id.isEmpty() || ':' in id || (!tale && "структура:объект" !in tags)) return null
+        if (id.isEmpty() || ':' in id || !(tale || "структура:объект" in tags || isInfo(id, tags))) return null
         return ArticleRow(id, title.trim(), tale && "структура:объект" !in tags, tags.joinToString("|"), created, updated, stars, votes, hidden)
     }
 

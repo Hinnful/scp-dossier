@@ -19,6 +19,10 @@ class SectionsTest {
         row("scp-es-045", "SCP-ES-045 - Кукла", "филиал:es"),
         row("scp-006-ko", "SCP-006-KO - Кровать", "филиал:ko"),
         row("ezh", "Ёж", "филиал:ru", true),
+        row("scp-001", "SCP-001", "структура:хаб|тип:001|филиал:en"),
+        row("groups-of-interest", "Связанные организации", "структура:лор"),
+        row("chaos-hub", "Хаб Повстанцев Хаоса", "структура:хаб|тип:со"),
+        row("bright", "Личное дело доктора Гирса", "структура:личное_дело"),
         row("a", "«Арка»", "филиал:en", true),
     )
     private val s = Sections(Catalog(rows, emptyMap()))
@@ -29,7 +33,7 @@ class SectionsTest {
 
     @Test fun placesFollowTheSite() {
         assertEquals(listOf("I", "II", "VI"), s.series.map { it.label })
-        assertEquals(listOf("scp-002", "scp-173"), ids("series:1"))
+        assertEquals(listOf("scp-001", "scp-002", "scp-173"), ids("series:1"))
         assertEquals(listOf("001-099", "100-199"), s.byId.getValue("series:1").groups.map { it.label })
         assertEquals(listOf("scp-1001-ru"), ids("ru"))
         assertEquals(listOf("scp-173-j"), ids("j"))
@@ -37,6 +41,8 @@ class SectionsTest {
         assertEquals(listOf("scp-es-045"), ids("branch:es"))
         assertEquals(listOf("scp-006-ko"), ids("branch:int"))
         assertEquals(listOf("scp-61000", "scp-715-v"), ids("other").sorted())
+        assertEquals(listOf("Главное", "П"), s.byId.getValue("about:orgs").groups.map { it.label })
+        assertEquals("Г", s.byId.getValue("about:people").groups.single().label)
         assertEquals("Е", s.byId.getValue("tales:ru").groups.single().label)
         assertEquals("А", s.byId.getValue("tales:en").groups.single().label)
     }

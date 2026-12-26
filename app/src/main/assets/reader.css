@@ -22,6 +22,7 @@ body { overflow-x: hidden; }
 .app-table { overflow-x: auto; max-width: 100%; }
 .yui-navset .yui-nav { white-space: normal !important; }
 .app-block { float: none !important; margin: 0 auto 1em !important; }
+img.app-light { background: #dcdcdc !important; border-radius: 4px; }
 .app-site-only { opacity: .6; }
 
 /* Article in the app's own look. */

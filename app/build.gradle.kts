@@ -14,8 +14,8 @@ android {
         applicationId = "app.scpdossier"
         minSdk = 29
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.1.1"
+        versionCode = 5
+        versionName = "1.2"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     // local.properties: signing.properties=/path/to/keystore.properties. Without it the release build is unsigned.
@@ -32,6 +32,8 @@ android {
         }
     }
     buildTypes {
+        // Lives next to the installed app and carries the article check, see tools/check_articles.py.
+        debug { applicationIdSuffix = ".debug" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

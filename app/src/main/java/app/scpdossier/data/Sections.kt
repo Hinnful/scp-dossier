@@ -4,13 +4,14 @@ package app.scpdossier.data
 class Group(val label: String, val tab: String, val articles: List<Article>)
 
 /** One line of the catalog, in the order of the site's side menu. */
-class Section(val id: String, val label: String, val title: String, articles: List<Article>, byLetter: Boolean) {
+class Section(val id: String, val label: String, val title: String, articles: List<Article>, byLetter: Boolean, first: List<Article> = emptyList()) {
     val size = articles.size
-    val groups: List<Group> = if (byLetter) letters(articles) else hundreds(articles)
+    val groups: List<Group> = (if (first.isEmpty()) emptyList() else listOf(Group("Главное", "Главное", first))) +
+        (articles - first.toSet()).let { if (byLetter) letters(it) else hundreds(it) }
 }
 
 class Sections(c: Catalog) {
-    private val by = c.articles.groupBy { if (it.tale) taleSection(it) else objectSection(it) }
+    private val by = c.articles.groupBy { if (it.tale) taleSection(it) else if (it.info) aboutSection(it) else objectSection(it) }
 
     val series = by.keys.filter { it.startsWith(SERIES) }.map { it.removePrefix(SERIES).toInt() }.sorted()
         .map { section("$SERIES$it", roman(it), "Серия ${roman(it)}") }
@@ -22,8 +23,21 @@ class Sections(c: Catalog) {
         section("tales:ru", "Русский филиал", "Рассказы RU"), section("tales:en", "Английский филиал", "Рассказы EN"),
         section("tales:other", "Прочее", "Прочие рассказы"),
     ).filter { it.size > 0 }
-    val all = series + ru + special + branches + tales
+    /** Opens at once: one page lists them all. */
+    val taskForces = c.byId["task-forces"]
+    val about = listOf(
+        about(c, "orgs", "Связанные организации", "groups-of-interest"),
+        about(c, "canons", "Каноны и циклы", "canon-hub"),
+        about(c, "places", "Учреждения и отделы", "secure-facilities-locations", "departments", "list-of-foundation-s-internal-departments"),
+        about(c, "people", "Личные дела", "personals"),
+        about(c, "guide", "Справочник", "about-the-scp-foundation", "task-forces", "object-classes", "security-clearance-levels", "amnesiac-classification", "parasciences"),
+        about(c, "papers", "Документы организаций", "goi-formats"),
+    ).filter { it.size > 0 }
+    val all = series + ru + special + branches + about + tales
     val byId = all.associateBy { it.id }
+
+    private fun about(c: Catalog, id: String, label: String, vararg first: String) =
+        Section("about:$id", label, label, by["about:$id"].orEmpty(), true, first.mapNotNull { c.byId[it] }.filter { it in by["about:$id"].orEmpty() })
 
     private fun section(id: String, label: String, title: String) = Section(id, label, title, by[id].orEmpty(), id.startsWith("tales"))
 }
@@ -34,6 +48,19 @@ private val BRANCHES = listOf("fr", "jp", "es", "pl", "ua")
 private fun taleSection(a: Article): String {
     val b = a.branches.map { it.substringAfter(':') }
     return when { "ru" in b -> "tales:ru"; "en" in b -> "tales:en"; else -> "tales:other" }
+}
+
+private fun aboutSection(a: Article): String {
+    val t = a.tags; val name = fold(a.name)
+    return "about:" + when {
+        a.id == "groups-of-interest" || "тип:со" in t || name.startsWith("связанные организации") -> "orgs"
+        "структура:личное_дело" in t || a.id == "personals" -> "people"
+        "структура:хаб" in t -> "canons"
+        "структура:свор_формат" in t || a.id == "goi-formats" -> "papers"
+        "структура:лор" in t && Regex("учреждени|отдел[аоы]|внутренние службы").containsMatchIn(name) -> "places"
+        "структура:лор" in t || "структура:дополнение" !in t -> "guide"
+        else -> "logs" // Logs and interviews are found by search and by links from their objects.
+    }
 }
 
 private fun objectSection(a: Article): String {
@@ -60,13 +87,17 @@ private fun hundreds(l: List<Article>): List<Group> =
         }
     }
 
+/** Words that start most titles of a section say nothing about the place in the alphabet. */
+private val common = Regex("^(хаб( связанной организации)?|проект|цикл|досье( на организацию| учреждения:?)?|личное дело( (доктора|агента|исследователя|профессора|научного сотрудника|сотрудника))?)\\s+", RegexOption.IGNORE_CASE)
+private fun sortName(a: Article) = a.name.trimStart { !it.isLetterOrDigit() }.let { if (a.info) it.replace(common, "") else it }.trimStart { !it.isLetterOrDigit() }
+
 private fun letters(l: List<Article>): List<Group> {
     val order = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru"))
-    fun letter(a: Article) = a.name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.let {
+    fun letter(a: Article) = sortName(a).firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.let {
         when { it == 'Ё' -> "Е"; it.isDigit() -> "0-9"; it in 'А'..'Я' -> it.toString(); else -> "A-Z" }
     } ?: "0-9"
     return l.groupBy(::letter).toSortedMap(compareBy({ if (it == "0-9") 2 else if (it == "A-Z") 1 else 0 }, { it }))
-        .map { (k, a) -> Group(k, k, a.sortedWith { x, y -> order.compare(x.name.trimStart { !it.isLetterOrDigit() }, y.name.trimStart { !it.isLetterOrDigit() }) }) }
+        .map { (k, a) -> Group(k, k, a.sortedWith { x, y -> order.compare(sortName(x), sortName(y)) }) }
 }
 
 fun roman(n: Int): String {

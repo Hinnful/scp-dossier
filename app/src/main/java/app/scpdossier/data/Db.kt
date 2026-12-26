@@ -36,6 +36,8 @@ data class StateRow(
     val percent: Int? = null,
     /** Set for articles saved by "Скачать в дорогу". */
     val downloadedAt: Long? = null,
+    /** Last time the article was opened, for the history. */
+    val seenAt: Long? = null,
 )
 
 /** A downloaded file: page source, picture, stylesheet or script. */
@@ -57,6 +59,8 @@ interface Dao {
 
     @Query("SELECT * FROM state") fun states(): Flow<List<StateRow>>
     @Query("SELECT * FROM state WHERE id = :id") suspend fun state(id: String): StateRow?
+    @Query("SELECT * FROM state") suspend fun allStates(): List<StateRow>
+    @Transaction suspend fun merge(rows: List<StateRow>) { for (r in rows) put(Backup.merge(state(r.id), r)) }
     @Query("SELECT id FROM state WHERE bookmarkedAt IS NOT NULL") suspend fun bookmarks(): List<String>
     @Upsert suspend fun put(s: StateRow)
     @Transaction suspend fun edit(id: String, f: (StateRow) -> StateRow) { put(f(state(id) ?: StateRow(id))) }
@@ -65,6 +69,7 @@ interface Dao {
     @Upsert suspend fun put(b: BlobRow)
     @Upsert suspend fun put(p: PageBlobRow)
     @Query("SELECT DISTINCT page FROM page_blob WHERE `key` = 'ready:' || page") suspend fun readyPages(): List<String>
+    @Query("DELETE FROM page_blob WHERE page = :page") suspend fun forgetPage(page: String)
     @Query("SELECT `key` FROM page_blob JOIN state ON state.id = page WHERE bookmarkedAt IS NOT NULL OR downloadedAt IS NOT NULL")
     suspend fun keptKeys(): List<String>
     @Query("DELETE FROM page_blob WHERE page NOT IN (SELECT id FROM state WHERE bookmarkedAt IS NOT NULL OR downloadedAt IS NOT NULL)")
@@ -73,11 +78,18 @@ interface Dao {
     @Query("DELETE FROM blob WHERE `key` = :key") suspend fun deleteBlob(key: String)
 }
 
-@Database(entities = [ArticleRow::class, StateRow::class, BlobRow::class, PageBlobRow::class], version = 2, exportSchema = false)
+@Database(entities = [ArticleRow::class, StateRow::class, BlobRow::class, PageBlobRow::class], version = 3, exportSchema = false)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
     companion object {
-        fun open(c: Context) = Room.databaseBuilder(c, Db::class.java, "scp.db").addMigrations(ToV2).build()
+        fun open(c: Context) = Room.databaseBuilder(c, Db::class.java, "scp.db").addMigrations(ToV2, ToV3).build()
+
+        private object ToV3 : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE state ADD COLUMN seenAt INTEGER")
+                db.execSQL("UPDATE state SET seenAt = openedAt")
+            }
+        }
 
         private object ToV2 : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

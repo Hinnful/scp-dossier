@@ -155,6 +155,15 @@ private fun Contents(m: AppModel, s: Sections) {
             }
         }
         item { Block("Объекты других филиалов") { Cells(s.branches, 6, open) } }
+        item {
+            Block("О Фонде") {
+                val rows = listOfNotNull(s.taskForces?.let { t -> Triple("Мобильные опергруппы", null) { m.open(t.id) } }) + s.about.map { x -> Triple(x.label, grouped(x.size)) { open(x) } }
+                rows.forEachIndexed { i, (label, n, act) ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    BlockRow(label, n, onClick = act)
+                }
+            }
+        }
         for ((title, list) in listOf("Рассказы" to s.tales, "Особые списки" to s.special)) if (list.isNotEmpty()) item {
             Block(title) {
                 list.forEachIndexed { i, x ->

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Saved articles would go over the 25 MB limit, and then nothing is backed up. -->
+<full-backup-content>
+    <exclude domain="file" path="blobs/" />
+</full-backup-content>

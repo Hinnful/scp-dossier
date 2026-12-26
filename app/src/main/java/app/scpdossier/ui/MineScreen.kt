@@ -1,5 +1,6 @@
 package app.scpdossier.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,11 @@ import app.scpdossier.AppModel
 import app.scpdossier.MinePage
 import app.scpdossier.TRIP_SIZE
 import app.scpdossier.data.grouped
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val SHORT = 3
 
@@ -28,6 +34,7 @@ private const val SHORT = 3
 fun MineScreen(m: AppModel) {
     val unfinished by m.unfinished.collectAsStateWithLifecycle()
     val bookmarks by m.bookmarks.collectAsStateWithLifecycle()
+    val history by m.history.collectAsStateWithLifecycle()
     val downloads by m.downloads.collectAsStateWithLifecycle()
     val states by m.states.collectAsStateWithLifecycle()
     val update by m.app.updater.available.collectAsStateWithLifecycle()
@@ -51,6 +58,8 @@ fun MineScreen(m: AppModel) {
             }
             item {
                 Block(null) {
+                    BlockRow(MinePage.History.label, grouped(history.orEmpty().size), { Icon(Icons.Filled.History, null) }) { m.mine.value = MinePage.History }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     BlockRow(MinePage.Bookmarks.label, grouped(bookmarks.orEmpty().size), { Icon(Icons.Filled.Bookmark, null) }) { m.mine.value = MinePage.Bookmarks }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     BlockRow(MinePage.Downloads.label, grouped(downloads.orEmpty().size), { Icon(Icons.Filled.Download, null) }) { m.mine.value = MinePage.Downloads }
@@ -83,6 +92,51 @@ private fun Removable(remove: () -> Unit, row: @Composable () -> Unit) = SwipeTo
 @Composable
 private fun Empty(text: String) = Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
     Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private fun day(at: Long): String {
+    val d = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate(); val today = LocalDate.now()
+    return when {
+        d == today -> "Сегодня"
+        d == today.minusDays(1) -> "Вчера"
+        else -> d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.forLanguageTag("ru")))
+    }
+}
+private val clock = DateTimeFormatter.ofPattern("HH:mm")
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun HistoryScreen(m: AppModel) {
+    val list by m.history.collectAsStateWithLifecycle()
+    val states by m.states.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf(false) }
+    Scaffold(contentWindowInsets = SideInsets, topBar = {
+        SiteBar({ HeaderTitle(MinePage.History.label) }, back = { m.mine.value = null }) {
+            if (!list.isNullOrEmpty()) Box {
+                IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Меню") }
+                DropdownMenu(menu, { menu = false }) { DropdownMenuItem({ Text("Очистить историю") }, { menu = false; m.removeHistory(list.orEmpty().map { it.id }) }) }
+            }
+        }
+    }) { pad ->
+        val l = list ?: return@Scaffold
+        Box(Modifier.padding(pad)) {
+            if (l.isEmpty()) Empty("Здесь появятся статьи, которые ты открывал")
+            else {
+                val days = remember(l, states) { l.mapNotNull { a -> states[a.id]?.seenAt?.let { a to it } }.groupBy { day(it.second) } }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    for ((d, rows) in days) {
+                        stickyHeader(key = "day $d") { Text(d, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall) }
+                        items(rows, key = { it.first.id }) { (a, at) ->
+                            Column(Modifier.animateItem()) {
+                                Removable({ m.removeHistory(listOf(a.id)) }) { ArticleRow(a, states[a.id], m, time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(clock)) }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

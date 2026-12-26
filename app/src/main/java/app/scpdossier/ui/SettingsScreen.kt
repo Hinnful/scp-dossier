@@ -2,6 +2,8 @@ package app.scpdossier.ui
 
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +44,8 @@ fun SettingsScreen(m: AppModel) {
     val checked by app.updater.checked.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(m::export) }
+    val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(m::import) }
     var cache by remember { mutableStateOf<Long?>(null) }
     var ask by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { cache = app.pages.cacheSize() }
@@ -75,6 +79,10 @@ fun SettingsScreen(m: AppModel) {
             { Text("Очистить кэш статей") }, Modifier.clickable(cache != 0L) { ask = true },
             supportingContent = { Text((cache?.let { Formatter.formatShortFileSize(context, it) + ". " } ?: "") + "Закладки и скачанные останутся") },
         )
+        HorizontalDivider()
+        Heading("Закладки и прочитанное")
+        ListItem({ Text("Сохранить в файл") }, Modifier.clickable { save.launch("scp-dossier-" + java.time.LocalDate.now() + ".json") }, supportingContent = { Text("Закладки, прочитанное, история и места в статьях") })
+        ListItem({ Text("Восстановить из файла") }, Modifier.clickable { load.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, supportingContent = { Text("Добавит к тому, что уже есть") })
         HorizontalDivider()
         ListItem({ Text("Источник") }, Modifier.clickable { openInBrowser(context, Uri.parse(SITE)) }, supportingContent = { Text("scpfoundation.net. Статьи написаны и переведены участниками сайта") })
         ListItem({ Text("Лицензия статей") }, Modifier.clickable { openInBrowser(context, Uri.parse(LICENSE)) }, supportingContent = { Text("CC BY-SA 3.0") })

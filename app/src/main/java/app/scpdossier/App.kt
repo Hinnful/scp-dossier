@@ -23,6 +23,9 @@ data class Trip(val done: Int, val total: Int, val running: Boolean, val note: S
 
 const val TRIP_SIZE = 20
 
+/** Raise it when the catalog starts to keep other pages: an updated app then reloads it at once. */
+private const val CATALOG_SHAPE = 2
+
 sealed interface Update {
     data object Idle : Update
     data object Running : Update
@@ -32,7 +35,7 @@ sealed interface Update {
 class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val dao by lazy { Db.open(this).dao() }
-    val pages by lazy { Pages(this, dao) { catalog.value?.byId?.get(it) } }
+    val pages by lazy { Pages(this, dao, { catalog.value?.byId?.get(it) }) { catalog.value?.articles.orEmpty() } }
     val prefs by lazy { getSharedPreferences("app", Context.MODE_PRIVATE) }
 
     /** null until the database is read. */
@@ -55,8 +58,9 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         scope.launch {
+            pages.forgetLost()
             show(dao.articles())
-            if (System.currentTimeMillis() - updatedAt.value > 86_400_000L) refresh().join()
+            if (System.currentTimeMillis() - updatedAt.value > 86_400_000L || prefs.getInt("catalogShape", 1) != CATALOG_SHAPE) refresh().join()
             saveBookmarks()
         }
     }
@@ -73,7 +77,7 @@ class App : Application() {
             val rows = Net.catalog()
             dao.replaceCatalog(rows)
             val now = System.currentTimeMillis()
-            prefs.edit { putLong("updatedAt", now) }
+            prefs.edit { putLong("updatedAt", now); putInt("catalogShape", CATALOG_SHAPE) }
             updatedAt.value = now
             show(rows)
             Update.Idle
@@ -95,6 +99,9 @@ class App : Application() {
         dao.edit(id) { it.copy(bookmarkedAt = if (it.bookmarkedAt == null) System.currentTimeMillis() else null, title = title) }
         saveBookmarks()
     }
+
+    /** Bookmarks that came from a file have no saved articles yet. */
+    fun keepBookmarks() = scope.launch { saveBookmarks() }
 
     /** Downloads bookmarked articles that were never opened, one at a time. */
     private val saving = kotlinx.coroutines.sync.Mutex()

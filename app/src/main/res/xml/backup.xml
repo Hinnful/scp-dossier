@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Saved articles would go over the 25 MB limit, and then nothing is backed up. A cable or Wi-Fi transfer has no limit. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="blobs/" />
+    </cloud-backup>
+    <device-transfer />
+</data-extraction-rules>

@@ -64,6 +64,7 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
             val p = m.app.pages.load(id)
             val to = p.redirect?.let { Pages.articleId(Uri.parse(SITE).buildUpon().path(it.substringAfter(".net")).build()) }
             if (to != null && to != id) { m.replaceTop(to); return@LaunchedEffect }
+            m.markSeen(id, p.title)
             Load.Ready(p, m.app.dao.state(id) ?: StateRow(id))
         } catch (e: NoSuchPage) { Load.Failed("Такой страницы на сайте нет") }
         catch (e: HttpCode) { Load.Failed("Сайт ответил ошибкой ${e.code}") }
@@ -94,7 +95,7 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
                 var anchor by remember { mutableStateOf(opened.anchor) }
                 val zoom = (settings.textPercent * LocalConfiguration.current.fontScale).roundToInt()
                 val back = if (siteStyle) Color.White else if (dark) Color(0xFF121212) else Color.White
-                val note = m.app.catalog.value?.byId?.get(id)?.let { a ->
+                val note = m.app.catalog.value?.byId?.get(id)?.takeIf { !it.info }?.let { a ->
                     val text = listOf(a.classText, "рейтинг ${a.ratingText}".takeIf { a.rated }.orEmpty()).filter { it.isNotEmpty() }.joinToString()
                     if (text.isEmpty()) null else String.format("#%06x", a.marker.color.toArgb() and 0xffffff) to text.replaceFirstChar { it.uppercase() }
                 }
@@ -129,7 +130,7 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
                     )
                 }
                 if (!shown) CircularProgressIndicator(Modifier.align(Alignment.Center))
-                AnimatedVisibility(bar, enter = slideInVertically { -it }, exit = slideOutVertically { -it }) { ReaderBar(m, l.page, dark, states[id]?.bookmarkedAt != null, siteStyle,
+                AnimatedVisibility(bar, enter = slideInVertically { -it }, exit = slideOutVertically { -it }) { ReaderBar(m, l.page, dark, states[id]?.bookmarkedAt != null, states[id]?.read == true, siteStyle,
                     onSiteStyle = { siteStyle = !siteStyle; bar = false; m.setSiteStyle(id, siteStyle) },
                     onAuthor = { author = true }) }
                 if (author) AuthorDialog(l.page) { author = false }
@@ -143,7 +144,7 @@ private fun siteLink(u: Uri) = if (u.host in Pages.SITE_HOSTS && u.scheme == "ht
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReaderBar(m: AppModel, page: Page, dark: Boolean, bookmarked: Boolean, siteStyle: Boolean, onSiteStyle: () -> Unit, onAuthor: () -> Unit) {
+private fun ReaderBar(m: AppModel, page: Page, dark: Boolean, bookmarked: Boolean, read: Boolean, siteStyle: Boolean, onSiteStyle: () -> Unit, onAuthor: () -> Unit) {
     val context = LocalContext.current
     val settings by m.app.settings.collectAsStateWithLifecycle()
     var size by remember { mutableStateOf(false) }
@@ -170,7 +171,8 @@ private fun ReaderBar(m: AppModel, page: Page, dark: Boolean, bookmarked: Boolea
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Меню") }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Поделиться") }, { menu = false; share(context, page) })
+                    DropdownMenuItem({ Text("Поделиться") }, { menu = false; share(context, page.id, page.title) })
+                    DropdownMenuItem({ Text(if (read) "Снять отметку о прочтении" else "Отметить прочитанным") }, { menu = false; m.setRead(page.id, page.title, !read) })
                     if (dark) DropdownMenuItem({ Text("Оформление сайта") }, { menu = false; onSiteStyle() }, trailingIcon = { if (siteStyle) Icon(Icons.Filled.Check, "Включено") })
                     DropdownMenuItem({ Text("Открыть в браузере") }, { menu = false; openInBrowser(context, Uri.parse("$SITE/${page.id}")) })
                     DropdownMenuItem({ Text("Автор и лицензия") }, { menu = false; onAuthor() })
@@ -216,8 +218,8 @@ private fun barHeight(): Int {
 
 private fun short(m: AppModel, id: String, title: String) = m.app.catalog.value?.byId?.get(id)?.let { a -> a.number?.let { "SCP-$it" } ?: a.name } ?: title
 
-private fun share(c: Context, p: Page) {
-    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, p.title).putExtra(Intent.EXTRA_TEXT, "${p.title}\n$SITE/${p.id}")
+fun share(c: Context, id: String, title: String) {
+    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, "$title\n$SITE/$id")
     c.startActivity(Intent.createChooser(i, null))
 }
 
