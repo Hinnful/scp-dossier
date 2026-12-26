@@ -1,0 +1,3 @@
+-keepclasseswithmembernames class * { native <methods>; }
+-keep class app.scpdossier.data.Ftml { *; }
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }

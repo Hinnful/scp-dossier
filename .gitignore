@@ -1,0 +1,9 @@
+.gradle
+build
+local.properties
+keystore.properties
+out
+native/target
+native/target-host
+.kotlin
+native/env.local.sh
