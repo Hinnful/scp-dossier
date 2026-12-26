@@ -11,6 +11,18 @@
     box.append(t);
   });
 
+  // A floated picture that leaves less than 160px beside it squeezes the text into a column of letters.
+  function unfloat(img) {
+    let e = img;
+    while (e !== root && getComputedStyle(e).float === 'none') e = e.parentElement;
+    if (e === root) return;
+    const s = getComputedStyle(e), room = e.parentElement.clientWidth;
+    const wide = e.offsetWidth + parseFloat(s.marginLeft) + parseFloat(s.marginRight);
+    if (e.offsetWidth > 120 && room - wide < 160) e.classList.add('app-block');
+  }
+  const pictures = [...root.querySelectorAll('img, iframe')];
+  pictures.forEach(i => i.addEventListener('load', () => unfloat(i)));
+
   const folds = () => [...root.querySelectorAll('.w-collapsible')];
   const tabs = () => [...root.querySelectorAll('.w-tabview')];
   const heads = t => [...t.querySelectorAll(':scope > .yui-nav > li')];
@@ -28,6 +40,8 @@
   function save() {
     if (!ready || jumped) return;
     const p = position();
+    const room = document.documentElement.scrollHeight - innerHeight;
+    p.percent = scrollY < 8 || room <= 0 ? 0 : Math.min(100, Math.max(1, Math.round(100 * scrollY / room)));
     p.folds = folds().flatMap((f, i) => unfolded(f) && getComputedStyle(unfolded(f)).display !== 'none' ? [i] : []);
     p.tabs = tabs().map(t => heads(t).findIndex(h => h.classList.contains('selected')));
     App.pos(JSON.stringify(p));
@@ -82,6 +96,7 @@
 
   // The timeout lets app.js attach its own handlers first.
   addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    pictures.forEach(unfloat);
     const p = window.savedPosition;
     if (p && location.hash.length < 2) {
       restore(p);

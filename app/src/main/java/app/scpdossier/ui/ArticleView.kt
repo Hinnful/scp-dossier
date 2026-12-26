@@ -32,6 +32,8 @@ interface ArticleEvents {
 class ArticleView(
     context: Context, private val pages: Pages, private val page: Page,
     private val dark: Boolean, private val siteStyle: Boolean, private val events: ArticleEvents,
+    /** Line under the title: class and rating. */
+    private val note: Pair<String, String>? = null,
 ) : WebView(ContextThemeWrapper(context, if (dark) R.style.ArticleDark else R.style.ArticleLight)) {
 
     init {
@@ -63,8 +65,9 @@ class ArticleView(
 
     private var html = ""
 
-    fun open(position: String?, anchor: String? = null) {
-        html = document(context, page, siteStyle, position)
+    /** [top] is the height of the bar over the page, in dp. */
+    fun open(position: String?, anchor: String? = null, top: Int = 0) {
+        html = document(context, page, siteStyle, position, note, top)
         loadUrl("$SITE/${page.id}" + (anchor?.let { "#$it" } ?: ""))
     }
 
@@ -89,23 +92,25 @@ fun openInBrowser(c: Context, uri: Uri) {
     runCatching { c.startActivity(i) }
 }
 
-private fun document(c: Context, p: Page, siteStyle: Boolean, position: String?): String {
+private fun document(c: Context, p: Page, siteStyle: Boolean, position: String?, note: Pair<String, String>?, top: Int): String {
     fun asset(n: String) = c.assets.open(n).bufferedReader().use { it.readText() }
     val title = android.text.TextUtils.htmlEncode(p.title)
     val saved = position?.replace("<", "\\u003c") ?: "null"
     val css = asset("reader.css")
     return """<!DOCTYPE html>
-<html lang="ru" class="${if (siteStyle) "site" else "app"}"><head><meta charset="UTF-8">
+<html lang="ru" class="${if (siteStyle) "site" else "app"}" style="--app-bar:${top}px"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>$title</title>
 <link rel="stylesheet" href="/-/static/fontawesome/css/all.min.css">
 <link rel="stylesheet" href="/-/static/wikidot-base.css">
 <link rel="stylesheet" href="/-/static/scp-base.css">
 <link rel="stylesheet" href="/-/static/app.css">
 <style>$css</style>
-<style>body,#container-wrap-wrap,#container-wrap,#container{background:#fff none}</style>
+<style>body,#container-wrap-wrap,#container-wrap,#container{background:#fff none}
+/* The site sets 11.5px for phones. Styles inside an article come later and still win. */
+body,#page-content{font-size:16px}</style>
 <script>window.savedPosition=$saved;</script>
 <script defer src="/-/static/app.js"></script></head>
 <body id="html-body"><div id="container-wrap-wrap"><div id="container-wrap"><div id="container"><div id="content-wrap"><div id="main-content">
-<div id="page-title">$title</div><div id="page-content">${p.body}</div>
+<div id="page-title">$title</div>${note?.let { (color, text) -> "<div class=\"app-note\"><i style=\"background:$color\"></i>${android.text.TextUtils.htmlEncode(text)}</div>" }.orEmpty()}<div id="page-content">${p.body}</div>
 </div></div></div></div></div><style>$css</style><script>${asset("reader.js")}</script></body></html>"""
 }

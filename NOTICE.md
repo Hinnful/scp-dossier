@@ -12,6 +12,17 @@
 
 Файл `app/src/main/assets/en-ratings.json` содержит адреса страниц и их рейтинг. Данные взяты из [scp-data/scp-api](https://github.com/scp-data/scp-api)
 
+## Шрифты
+
+- Inter, Copyright 2020 The Inter Project Authors, лицензия в `licenses/OFL-Inter.txt`
+- Sans Normalcy, Copyright (c) 2022 SYwaves, лицензия в `licenses/OFL-SansNormalcy.txt`
+
+Оба шрифта использует сайт. Файлы переведены из WOFF2 в TTF
+
+## Логотип
+
+`app/src/main/res/drawable-nodpi/scp_logo.png` сделан из `header-logo.svg` в [SCPru/RuFoundation](https://github.com/SCPru/RuFoundation). Эмблема Фонда распространяется по [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ru)
+
 ## Статьи
 
 Статьи принадлежат их авторам и распространяются по [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ru). На скриншотах в README видны каталог сайта и статья [SCP-173](https://scpfoundation.net/scp-173)

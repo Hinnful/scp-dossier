@@ -189,13 +189,13 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
         WebResourceResponse("text/plain", "utf-8", code, "None", CORS, ByteArrayInputStream(ByteArray(0)))
 
     suspend fun cacheSize(): Long = withContext(Dispatchers.IO) {
-        val keep = dao.bookmarkedKeys().toSet()
+        val keep = dao.keptKeys().toSet()
         dao.blobKeys().filter { it !in keep }.sumOf { file(it).length() }
     }
 
     suspend fun clearCache() = withContext(Dispatchers.IO) {
         dao.forgetPages()
-        val keep = dao.bookmarkedKeys().toSet()
+        val keep = dao.keptKeys().toSet()
         dao.blobKeys().filter { it !in keep }.forEach { file(it).delete(); dao.deleteBlob(it) }
     }
 

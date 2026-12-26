@@ -6,12 +6,22 @@ import androidx.core.content.edit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.withLock
 import app.scpdossier.data.*
 import org.json.JSONObject
 
-enum class Theme(val label: String) { Dark("Тёмная"), Light("Светлая"), System("Как в системе") }
+enum class Theme(val label: String, val note: String) {
+    Site("SCP Foundation", "Цвета и страницы как на сайте"),
+    Dark("Тёмная", "Простая тёмная тема, статьи без оформления сайта"),
+    System("Как в системе", "Тёмная, когда в телефоне включена тёмная тема"),
+}
 
-data class Settings(val theme: Theme = Theme.Dark, val textPercent: Int = 100)
+data class Settings(val theme: Theme = Theme.Site, val textPercent: Int = 100)
+
+/** Progress of "Скачать в дорогу". */
+data class Trip(val done: Int, val total: Int, val running: Boolean, val note: String? = null)
+
+const val TRIP_SIZE = 20
 
 sealed interface Update {
     data object Idle : Update
@@ -31,7 +41,7 @@ class App : Application() {
     val updatedAt by lazy { MutableStateFlow(prefs.getLong("updatedAt", 0)) }
     val settings by lazy {
         MutableStateFlow(Settings(
-            Theme.entries.find { it.name == prefs.getString("theme", null) } ?: Theme.Dark,
+            Theme.entries.find { it.name == prefs.getString("look", null) } ?: Theme.Site,
             prefs.getInt("text", 100),
         ))
     }
@@ -78,7 +88,7 @@ class App : Application() {
 
     fun set(s: Settings) {
         settings.value = s
-        prefs.edit { putString("theme", s.theme.name); putInt("text", s.textPercent) }
+        prefs.edit { putString("look", s.theme.name); putInt("text", s.textPercent) }
     }
 
     fun toggleBookmark(id: String, title: String?) = scope.launch {
@@ -92,6 +102,51 @@ class App : Application() {
         try {
             val ready = dao.readyPages().toSet()
             for (id in dao.bookmarks()) if (id !in ready && !offline.save(id)) break
+        } catch (e: java.io.IOException) {
+            // Tried again at the next start.
         } finally { saving.unlock() }
     }
+
+    val trip = MutableStateFlow<Trip?>(null)
+    private var tripJob: Job? = null
+
+    /** Saves the given articles one by one with pauses: the site is run by volunteers. */
+    fun startTrip(articles: List<Article>) {
+        if (tripJob?.isActive == true) return
+        val list = articles.take(TRIP_SIZE)
+        trip.value = Trip(0, list.size, true)
+        tripJob = scope.launch {
+            var done = 0
+            var note: String? = null
+            val ready = dao.readyPages().toSet()
+            for (a in list) {
+                try {
+                    val here = a.id in ready
+                    val ok = here || saving.withLock { offline.save(a.id) }
+                    if (ok) {
+                        dao.edit(a.id) { it.copy(downloadedAt = System.currentTimeMillis(), title = it.title ?: a.name) }
+                        done++
+                        trip.value = Trip(done, list.size, true)
+                    }
+                    if (!here && a !== list.last()) delay(TRIP_PAUSE)
+                } catch (e: HttpCode) {
+                    note = "Сайт ответил ошибкой ${e.code}"; break
+                } catch (e: NotSaved) {
+                    note = "Нет связи с сайтом"; break
+                } catch (e: java.io.IOException) {
+                    // This page is broken or gone; the next one may be fine.
+                    continue
+                }
+            }
+            if (note == null && done < list.size) note = "Часть статей не открылась"
+            trip.value = Trip(done, list.size, false, note)
+        }
+    }
+
+    fun stopTrip() {
+        tripJob?.cancel()
+        trip.value = trip.value?.copy(running = false, note = "Остановлено")
+    }
 }
+
+private const val TRIP_PAUSE = 3000L

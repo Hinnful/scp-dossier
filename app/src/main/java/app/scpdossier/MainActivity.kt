@@ -31,10 +31,10 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val settings by model.app.settings.collectAsStateWithLifecycle()
-            val dark = when (settings.theme) { Theme.Dark -> true; Theme.Light -> false; Theme.System -> isSystemInDarkTheme() }
-            LaunchedEffect(dark) {
-                val t = android.graphics.Color.TRANSPARENT
-                val style = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)
+            val dark = when (settings.theme) { Theme.Dark -> true; Theme.Site -> false; Theme.System -> isSystemInDarkTheme() }
+            LaunchedEffect(Unit) {
+                // The header and the bottom bar are dark in both themes.
+                val style = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(style, style)
                 window.isNavigationBarContrastEnforced = false
             }

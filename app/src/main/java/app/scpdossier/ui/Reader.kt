@@ -1,9 +1,12 @@
 package app.scpdossier.ui
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -19,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -38,7 +42,7 @@ private sealed interface Load {
     data class Failed(val message: String) : Load
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
     val id = opened.id
@@ -47,12 +51,13 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
     val states by m.states.collectAsStateWithLifecycle()
     var load by remember { mutableStateOf<Load>(Load.Wait) }
     var attempt by remember { mutableIntStateOf(0) }
-    var bar by remember { mutableStateOf(false) }
+    var bar by remember { mutableStateOf(true) }
     var shown by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<ArticleView?>(null) }
     var author by remember { mutableStateOf(false) }
 
-    FullScreen()
+    SystemBars(bar, dark)
+    val barHeight = barHeight()
     LaunchedEffect(attempt) {
         load = Load.Wait
         load = try {
@@ -73,21 +78,26 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
 
     Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF121212) else Color.White)) {
         when (val l = load) {
-            Load.Wait -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            Load.Wait -> { SiteBar({ HeaderTitle(short(m, id, "")) }, back = m::back); CircularProgressIndicator(Modifier.align(Alignment.Center)) }
             is Load.Failed -> {
+                LaunchedEffect(Unit) { bar = true }
+                SiteBar({}, back = m::back)
                 Column(Modifier.align(Alignment.Center).padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
                     Text(l.message, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
                     Button({ attempt++ }) { Text("Повторить") }
                     TextButton({ openInBrowser(context, Uri.parse("$SITE/$id")) }) { Text("Открыть в браузере") }
-                    TextButton(m::back) { Text("Назад") }
                 }
             }
             is Load.Ready -> {
-                var siteStyle by remember { mutableStateOf(l.state.siteStyle) }
+                var siteStyle by remember { mutableStateOf(!dark || l.state.siteStyle) }
                 var position by remember { mutableStateOf(l.state.position) }
                 var anchor by remember { mutableStateOf(opened.anchor) }
                 val zoom = (settings.textPercent * LocalConfiguration.current.fontScale).roundToInt()
                 val back = if (siteStyle) Color.White else if (dark) Color(0xFF121212) else Color.White
+                val note = m.app.catalog.value?.byId?.get(id)?.let { a ->
+                    val text = listOf(a.classText, "рейтинг ${a.ratingText}".takeIf { a.rated }.orEmpty()).filter { it.isNotEmpty() }.joinToString()
+                    if (text.isEmpty()) null else String.format("#%06x", a.marker.color.toArgb() and 0xffffff) to text.replaceFirstChar { it.uppercase() }
+                }
                 key(siteStyle, dark) {
                     AndroidView(
                         factory = { c ->
@@ -97,31 +107,31 @@ fun Reader(m: AppModel, opened: Opened, dark: Boolean) {
                                 override fun shown() { v.post { shown = true } }
                                 override fun tap() { v.post { bar = !bar } }
                                 override fun end() { m.markRead(id) }
-                                override fun position(json: String) { v.post { position = json }; m.savePosition(id, json) }
+                                override fun position(json: String) { v.post { position = json }; m.savePosition(id, l.page.title, json) }
                                 override fun loaded() { m.markReady(id) }
                                 override fun link(uri: Uri) {
                                     val to = Pages.articleId(uri)
                                     if (to != null) m.open(to, uri.fragment) else openInBrowser(context, siteLink(uri))
                                 }
-                            })
+                            }, note)
                             v.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                             v.setBackgroundColor(back.toArgb())
                             v.settings.textZoom = zoom
-                            v.setOnScrollChangeListener { _, _, y, _, old -> if (y != old) bar = false }
-                            v.open(position, anchor)
+                            v.setOnScrollChangeListener { _, _, y, _, old -> if (y <= 0 || y < old - 6) bar = true else if (y > old + 2) bar = false }
+                            v.open(position, anchor, barHeight)
                             anchor = null
                             view = v
                             v
                         },
-                        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).alpha(if (shown) 1f else 0f),
+                        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBarsIgnoringVisibility)).alpha(if (shown) 1f else 0f),
                         update = { if (it.settings.textZoom != zoom) it.settings.textZoom = zoom },
                         onRelease = { if (view === it) view = null; it.destroy() },
                     )
                 }
                 if (!shown) CircularProgressIndicator(Modifier.align(Alignment.Center))
-                if (bar) ReaderBar(m, l.page, states[id]?.bookmarkedAt != null, siteStyle,
+                AnimatedVisibility(bar, enter = slideInVertically { -it }, exit = slideOutVertically { -it }) { ReaderBar(m, l.page, dark, states[id]?.bookmarkedAt != null, siteStyle,
                     onSiteStyle = { siteStyle = !siteStyle; bar = false; m.setSiteStyle(id, siteStyle) },
-                    onAuthor = { author = true })
+                    onAuthor = { author = true }) }
                 if (author) AuthorDialog(l.page) { author = false }
             }
         }
@@ -133,16 +143,17 @@ private fun siteLink(u: Uri) = if (u.host in Pages.SITE_HOSTS && u.scheme == "ht
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReaderBar(m: AppModel, page: Page, bookmarked: Boolean, siteStyle: Boolean, onSiteStyle: () -> Unit, onAuthor: () -> Unit) {
+private fun ReaderBar(m: AppModel, page: Page, dark: Boolean, bookmarked: Boolean, siteStyle: Boolean, onSiteStyle: () -> Unit, onAuthor: () -> Unit) {
     val context = LocalContext.current
     val settings by m.app.settings.collectAsStateWithLifecycle()
     var size by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
-        title = {},
+        title = { HeaderTitle(short(m, page.id, page.title)) },
+        modifier = Modifier.siteHeader(),
         navigationIcon = { IconButton(m::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
         actions = {
-            IconButton({ m.app.toggleBookmark(page.id, page.title) }) {
+            IconButton({ m.toggleBookmark(page.id, page.title) }) {
                 if (bookmarked) Icon(Icons.Filled.Bookmark, "Убрать из закладок") else Icon(Icons.Outlined.BookmarkBorder, "В закладки")
             }
             Box {
@@ -159,14 +170,15 @@ private fun ReaderBar(m: AppModel, page: Page, bookmarked: Boolean, siteStyle: B
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Меню") }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Оформление сайта") }, { menu = false; onSiteStyle() }, trailingIcon = { if (siteStyle) Icon(Icons.Filled.Check, "Включено") })
+                    DropdownMenuItem({ Text("Поделиться") }, { menu = false; share(context, page) })
+                    if (dark) DropdownMenuItem({ Text("Оформление сайта") }, { menu = false; onSiteStyle() }, trailingIcon = { if (siteStyle) Icon(Icons.Filled.Check, "Включено") })
                     DropdownMenuItem({ Text("Открыть в браузере") }, { menu = false; openInBrowser(context, Uri.parse("$SITE/${page.id}")) })
                     DropdownMenuItem({ Text("Автор и лицензия") }, { menu = false; onAuthor() })
                 }
             }
         },
-        windowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        windowInsets = BarInsets,
+        colors = siteBarColors(),
     )
 }
 
@@ -189,13 +201,38 @@ private fun AuthorDialog(p: Page, close: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+private val BarInsets
+    @Composable get() = WindowInsets.displayCutout.union(WindowInsets.statusBarsIgnoringVisibility).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+
+/** Height of the bar over the page in dp. The page itself starts below the display cutout. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FullScreen() {
+private fun barHeight(): Int {
+    val d = LocalDensity.current
+    val inset = BarInsets.getTop(d) - WindowInsets.displayCutout.getTop(d)
+    return with(d) { inset.toDp() + TopAppBarDefaults.TopAppBarExpandedHeight }.value.roundToInt()
+}
+
+private fun short(m: AppModel, id: String, title: String) = m.app.catalog.value?.byId?.get(id)?.let { a -> a.number?.let { "SCP-$it" } ?: a.name } ?: title
+
+private fun share(c: Context, p: Page) {
+    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, p.title).putExtra(Intent.EXTRA_TEXT, "${p.title}\n$SITE/${p.id}")
+    c.startActivity(Intent.createChooser(i, null))
+}
+
+/** The status bar comes and goes together with the bar of the article. */
+@Composable
+private fun SystemBars(bar: Boolean, dark: Boolean) {
     val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window) {
+    LaunchedEffect(bar) {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        if (bar) c.show(WindowInsetsCompat.Type.statusBars()) else c.hide(WindowInsetsCompat.Type.statusBars())
+    }
+    DisposableEffect(window, dark) {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { c.show(WindowInsetsCompat.Type.systemBars()) }
+        c.isAppearanceLightNavigationBars = !dark
+        onDispose { c.isAppearanceLightNavigationBars = false; c.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }

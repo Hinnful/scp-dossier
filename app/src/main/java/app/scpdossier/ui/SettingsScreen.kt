@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
 
 val TEXT_RANGE = 70..180
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(m: AppModel) {
     val app = m.app
@@ -43,10 +44,11 @@ fun SettingsScreen(m: AppModel) {
     var ask by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { cache = app.pages.cacheSize() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    Scaffold(topBar = { SiteBar({ HeaderTitle("Настройки") }, scroll, { m.mine.value = null }) }, contentWindowInsets = SideInsets) { pad -> Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
         newVersion?.let { UpdateRow(it, app.updater::install); HorizontalDivider() }
         Heading("Тема")
-        for (t in Theme.entries) ListItem({ Text(t.label) }, Modifier.selectable(s.theme == t) { app.set(s.copy(theme = t)) }, leadingContent = { RadioButton(s.theme == t, null) })
+        for (t in Theme.entries) ListItem({ Text(t.label) }, Modifier.selectable(s.theme == t) { app.set(s.copy(theme = t)) }, supportingContent = { Text(t.note) }, leadingContent = { RadioButton(s.theme == t, null) })
         HorizontalDivider()
         Heading("Размер текста")
         Text("Так выглядит текст статьи.", Modifier.padding(horizontal = 16.dp), fontSize = 17.sp * (s.textPercent / 100f), lineHeight = 25.5.sp * (s.textPercent / 100f))
@@ -69,19 +71,19 @@ fun SettingsScreen(m: AppModel) {
         )
         ListItem(
             { Text("Очистить кэш статей") }, Modifier.clickable(cache != 0L) { ask = true },
-            supportingContent = { Text((cache?.let { Formatter.formatShortFileSize(context, it) + ". " } ?: "") + "Закладки останутся") },
+            supportingContent = { Text((cache?.let { Formatter.formatShortFileSize(context, it) + ". " } ?: "") + "Закладки и скачанные останутся") },
         )
         HorizontalDivider()
         ListItem({ Text("Источник") }, Modifier.clickable { openInBrowser(context, Uri.parse(SITE)) }, supportingContent = { Text("scpfoundation.net. Статьи написаны и переведены участниками сайта") })
         ListItem({ Text("Лицензия статей") }, Modifier.clickable { openInBrowser(context, Uri.parse(LICENSE)) }, supportingContent = { Text("CC BY-SA 3.0") })
         ListItem({ Text("Версия ${BuildConfig.VERSION_NAME}") }, Modifier.clickable { openInBrowser(context, Uri.parse(REPO)) }, supportingContent = { Text("Исходный код на GitHub") })
-    }
+    } }
     if (ask) AlertDialog(
         { ask = false },
         confirmButton = { TextButton({ ask = false; scope.launch { app.pages.clearCache(); cache = app.pages.cacheSize() } }) { Text("Очистить") } },
         dismissButton = { TextButton({ ask = false }) { Text("Отмена") } },
         title = { Text("Очистить кэш статей?") },
-        text = { Text("Статьи без закладок снова потребуют интернет. Закладки, прочитанное и место чтения останутся.") },
+        text = { Text("Остальные статьи снова потребуют интернет. Закладки, скачанные, прочитанное и место чтения останутся.") },
     )
 }
 

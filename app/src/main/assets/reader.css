@@ -10,7 +10,9 @@ body { overflow-x: hidden; }
   width: auto !important; max-width: none !important; min-width: 0 !important;
   position: static !important; float: none !important;
 }
-#main-content { padding: 16px !important; }
+#main-content { padding: calc(16px + var(--app-bar, 0px)) 16px 32px !important; }
+.app-note { width: 100%; grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: -6px 0 16px; font: 14px/20px Inter, sans-serif; color: #666; }
+.app-note i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 #page-title { margin: 0 0 16px !important; overflow-wrap: break-word; }
 #page-content { margin: 0 !important; padding: 0 !important; width: auto !important; max-width: 100% !important; min-width: 0 !important; overflow-wrap: break-word; }
 #page-content img, #page-content video, #page-content iframe, #page-content svg { max-width: 100% !important; }
@@ -19,6 +21,7 @@ body { overflow-x: hidden; }
 #page-content pre, #page-content .code { overflow-x: auto; }
 .app-table { overflow-x: auto; max-width: 100%; }
 .yui-navset .yui-nav { white-space: normal !important; }
+.app-block { float: none !important; margin: 0 auto 1em !important; }
 .app-site-only { opacity: .6; }
 
 /* Article in the app's own look. */
@@ -26,7 +29,7 @@ html.app, html.app body, html.app #container-wrap-wrap, html.app #container-wrap
 html.app #content-wrap, html.app #main-content { background: #fff none !important; }
 html.app body, html.app #page-content { color: #1b1b1f !important; font-size: 17px !important; line-height: 1.5 !important; }
 html.app body, html.app #page-title, html.app #page-content,
-html.app #page-content :not(i):not(pre):not(code):not(tt):not(kbd):not([class*="fa-"]) { font-family: sans-serif !important; }
+html.app #page-content :not(i):not(pre):not(code):not(tt):not(kbd):not([class*="fa-"]) { font-family: Inter, sans-serif !important; }
 html.app #page-content p, html.app #page-content li { line-height: 1.5; }
 html.app #page-title { font-size: 26px !important; line-height: 1.25 !important; font-weight: 500 !important; color: #1b1b1f !important; border: 0 !important; padding: 0 !important; text-align: left !important; letter-spacing: 0 !important; text-shadow: none !important; }
 html.app #page-title::before, html.app #page-title::after { content: none !important; }

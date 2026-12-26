@@ -6,15 +6,15 @@ import android.view.ViewGroup
 import kotlinx.coroutines.*
 import app.scpdossier.ui.ArticleEvents
 import app.scpdossier.ui.ArticleView
-import java.io.IOException
 
 /** Saves an article without showing it: loads it in a hidden view, which fetches pictures and styles. */
 class Offline(private val app: App) {
+    /** False when the page did not finish loading. Throws what [app.scpdossier.data.Pages.load] throws. */
     suspend fun save(id: String): Boolean {
-        val page = try { app.pages.load(id) } catch (e: IOException) { return false }
+        val page = app.pages.load(id)
         val ok = withContext(Dispatchers.Main) {
             val done = CompletableDeferred<Unit>()
-            val view = ArticleView(app, app.pages, page, dark = false, siteStyle = false, object : ArticleEvents {
+            val view = ArticleView(app, app.pages, page, dark = false, siteStyle = true, object : ArticleEvents {
                 override fun loaded() { done.complete(Unit) }
                 override fun link(uri: Uri) {}
             })
