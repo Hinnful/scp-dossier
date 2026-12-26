@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.scpdossier.AppModel
 import app.scpdossier.Tab
@@ -35,7 +36,7 @@ fun Root(m: AppModel, dark: Boolean) {
                     Triple(Tab.Bookmarks, Icons.Filled.Bookmark, "Закладки"),
                     Triple(Tab.Settings, Icons.Filled.Settings, "Настройки"),
                 )) NavigationBarItem(tab == t, { m.tab.value = t }, {
-                    BadgedBox({ if (t == Tab.Settings && update != null) Badge(Modifier.semantics { contentDescription = "Есть обновление" }, containerColor = dotColor) }) { Icon(icon, null) }
+                    BadgedBox({ if (t == Tab.Settings && update != null) Badge(Modifier.size(8.dp).semantics { contentDescription = "Есть обновление" }, containerColor = dotColor) }) { Icon(icon, null) }
                 }, label = { Text(label) })
             }
         },

@@ -8,7 +8,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import app.scpdossier.ui.AppTheme
 import app.scpdossier.ui.Root
 
@@ -18,6 +23,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val ask = model.app.updater.ask
+                ask.filterNotNull().collect { ask.value = null; runCatching { startActivity(it) } }
+            }
+        }
         setContent {
             val settings by model.app.settings.collectAsStateWithLifecycle()
             val dark = when (settings.theme) { Theme.Dark -> true; Theme.Light -> false; Theme.System -> isSystemInDarkTheme() }
@@ -34,6 +45,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         model.app.updater.check()
+        model.app.updater.resume()
     }
 
     override fun onStop() {

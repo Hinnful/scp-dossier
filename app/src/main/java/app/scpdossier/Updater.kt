@@ -6,8 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.IntentCompat
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import app.scpdossier.data.HttpCode
 import app.scpdossier.data.Net
 import kotlinx.coroutines.CancellationException
@@ -67,10 +69,25 @@ class Updater(private val app: App) {
         }
     }
 
+    /** A system screen the activity has to open: the permission or the install question. */
+    val ask = MutableStateFlow<Intent?>(null)
+    private var waitsForPermission = false
+
+    /** Goes on with the update after the reader allowed it in the system settings. */
+    fun resume() {
+        if (waitsForPermission && app.packageManager.canRequestPackageInstalls()) install()
+        waitsForPermission = false
+    }
+
     private var job: Job? = null
     fun install() {
         val r = available.value?.release ?: return
         if (job?.isActive == true) return
+        if (!app.packageManager.canRequestPackageInstalls()) {
+            waitsForPermission = true
+            ask.value = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${app.packageName}".toUri())
+            return
+        }
         available.value = NewVersion(r, percent = 0)
         job = app.scope.launch(Dispatchers.IO) {
             try {
@@ -130,8 +147,7 @@ class InstallStatus : BroadcastReceiver() {
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 updater.fail(null) // The button works again if the reader closes the question.
-                val ask = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return
-                runCatching { context.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                updater.ask.value = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
             }
             PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> updater.fail(null)
             PackageInstaller.STATUS_FAILURE_STORAGE -> updater.fail("На телефоне не хватает места")
