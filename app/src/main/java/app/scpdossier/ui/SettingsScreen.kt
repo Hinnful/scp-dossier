@@ -108,13 +108,12 @@ const val LICENSE = "https://creativecommons.org/licenses/by-sa/3.0/deed.ru"
 private fun UpdateRow(v: NewVersion, install: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
         Text("Доступна версия ${v.release.version}", style = MaterialTheme.typography.bodyLarge)
-        val percent = v.percent
         Text(
-            if (percent != null) "Скачиваю, $percent %" else v.error?.let { "$it." } ?: String.format(Locale.forLanguageTag("ru"), "%.1f МБ", v.release.size / 1e6),
-            style = MaterialTheme.typography.bodyMedium, color = if (v.error != null) dotColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            String.format(Locale.forLanguageTag("ru"), "%.1f МБ. Скачается в браузере, потом открой файл", v.release.size / 1e6),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Button(install, enabled = v.percent == null) { Text("Обновить") }
+    Button(install) { Text("Скачать") }
 }
 
 @Composable

@@ -46,7 +46,6 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         model.app.updater.check()
-        model.app.updater.resume()
     }
 
     override fun onStop() {
