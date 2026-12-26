@@ -25,7 +25,8 @@ import java.security.MessageDigest
 
 const val REPO = "https://github.com/Hinnful/scp-dossier"
 private const val LATEST = "https://api.github.com/repos/Hinnful/scp-dossier/releases/latest"
-private const val CHECK_EVERY = 6 * 3_600_000L
+/** Pause between checks while the app stays open; every launch checks anyway. */
+private const val CHECK_EVERY = 3_600_000L
 
 data class Release(val version: String, val url: String, val size: Long, val sha256: String)
 
@@ -48,6 +49,9 @@ fun parseRelease(json: String): Release? {
     return Release(j.getString("tag_name").removePrefix("v"), apk.getString("browser_download_url"), apk.getLong("size"), sha.removePrefix("sha256:"))
 }
 
+/** Result of the check started from the settings. */
+enum class Check(val label: String) { Idle(""), Running("Проверяю"), Latest("Стоит последняя версия"), Found(""), Failed("Не удалось проверить. Попробуй позже") }
+
 /** Finds new versions by itself, downloads and installs one only when asked. */
 class Updater(private val app: App) {
     val available = MutableStateFlow(saved())
@@ -56,17 +60,31 @@ class Updater(private val app: App) {
         ?.let { runCatching { parseRelease(it) }.getOrNull() }
         ?.takeIf { isNewer(it.version, BuildConfig.VERSION_NAME) }?.let { NewVersion(it) }
 
-    fun check() = app.scope.launch(Dispatchers.IO) {
+    val checked = MutableStateFlow(Check.Idle)
+
+    @Volatile private var checkedAt = 0L
+    fun launched() { checkedAt = 0 }
+
+    /** [asked] skips the pause between checks and reports the result. */
+    fun check(asked: Boolean = false) = app.scope.launch(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        if (now - app.prefs.getLong("releaseCheckedAt", 0) in 0 until CHECK_EVERY || available.value?.percent != null) return@launch
-        try {
+        if (available.value?.percent != null) return@launch
+        if (!asked && now - checkedAt in 0 until CHECK_EVERY) return@launch
+        if (asked) checked.value = Check.Running
+        checkedAt = now
+        val ok = try {
             val json = Net.get(LATEST).use { it.body.string() }
             parseRelease(json)
-            app.prefs.edit { putString("release", json); putLong("releaseCheckedAt", now) }
+            app.prefs.edit { putString("release", json) }
             if (available.value?.percent == null) available.value = saved()
+            true
         } catch (_: IOException) { // The next start tries again.
+            checkedAt = 0
+            false
         } catch (_: JSONException) {
+            false
         }
+        if (asked) checked.value = if (!ok) Check.Failed else if (available.value == null) Check.Latest else Check.Found
     }
 
     /** A system screen the activity has to open: the permission or the install question. */

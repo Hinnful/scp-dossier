@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import app.scpdossier.AppModel
 import app.scpdossier.BuildConfig
+import app.scpdossier.Check
 import app.scpdossier.NewVersion
 import app.scpdossier.REPO
 import app.scpdossier.Theme
@@ -38,6 +39,7 @@ fun SettingsScreen(m: AppModel) {
     val update by app.update.collectAsStateWithLifecycle()
     val updatedAt by app.updatedAt.collectAsStateWithLifecycle()
     val newVersion by app.updater.available.collectAsStateWithLifecycle()
+    val checked by app.updater.checked.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cache by remember { mutableStateOf<Long?>(null) }
@@ -76,6 +78,11 @@ fun SettingsScreen(m: AppModel) {
         HorizontalDivider()
         ListItem({ Text("Источник") }, Modifier.clickable { openInBrowser(context, Uri.parse(SITE)) }, supportingContent = { Text("scpfoundation.net. Статьи написаны и переведены участниками сайта") })
         ListItem({ Text("Лицензия статей") }, Modifier.clickable { openInBrowser(context, Uri.parse(LICENSE)) }, supportingContent = { Text("CC BY-SA 3.0") })
+        if (newVersion == null) ListItem(
+            { Text("Проверить обновления") }, Modifier.clickable(checked != Check.Running) { app.updater.check(asked = true) },
+            supportingContent = if (checked.label.isEmpty()) null else ({ Text(checked.label) }),
+            trailingContent = if (checked == Check.Running) ({ CircularProgressIndicator(Modifier.size(24.dp)) }) else null,
+        )
         ListItem({ Text("Версия ${BuildConfig.VERSION_NAME}") }, Modifier.clickable { openInBrowser(context, Uri.parse(REPO)) }, supportingContent = { Text("Исходный код на GitHub") })
     } }
     if (ask) AlertDialog(

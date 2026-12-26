@@ -14,8 +14,8 @@ android {
         applicationId = "app.scpdossier"
         minSdk = 29
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.1"
+        versionCode = 4
+        versionName = "1.1.1"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     // local.properties: signing.properties=/path/to/keystore.properties. Without it the release build is unsigned.
