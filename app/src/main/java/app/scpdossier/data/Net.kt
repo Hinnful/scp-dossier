@@ -1,6 +1,7 @@
 package app.scpdossier.data
 
 import android.util.JsonReader
+import app.scpdossier.BuildConfig
 import android.util.JsonToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -14,7 +15,7 @@ import java.util.concurrent.TimeUnit
 const val SITE = "https://scpfoundation.net"
 const val MEDIA = "https://files.scpfoundation.net"
 /** Sent with every request, so the site can tell what this client is. */
-const val USER_AGENT = "SCPDossier/1.0 (Android; +https://github.com/Hinnful/scp-dossier)"
+val USER_AGENT = "SCPDossier/${BuildConfig.VERSION_NAME} (Android; +https://github.com/Hinnful/scp-dossier)"
 
 class HttpCode(val code: Int) : IOException("HTTP $code")
 

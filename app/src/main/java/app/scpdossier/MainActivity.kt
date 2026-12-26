@@ -31,6 +31,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        model.app.updater.check()
+    }
+
     override fun onStop() {
         super.onStop()
         model.saveListPlace()

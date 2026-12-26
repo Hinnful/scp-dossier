@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.scpdossier.AppModel
 import app.scpdossier.Tab
@@ -17,6 +19,7 @@ import app.scpdossier.Tab
 fun Root(m: AppModel, dark: Boolean) {
     val tab by m.tab.collectAsStateWithLifecycle()
     val opened by m.opened.collectAsStateWithLifecycle()
+    val update by m.app.updater.available.collectAsStateWithLifecycle()
     val top = opened.lastOrNull()
     if (top != null) {
         key(opened.size, top) { Reader(m, top, dark) }
@@ -31,7 +34,9 @@ fun Root(m: AppModel, dark: Boolean) {
                     Triple(Tab.Catalog, Icons.AutoMirrored.Filled.List, "Каталог"),
                     Triple(Tab.Bookmarks, Icons.Filled.Bookmark, "Закладки"),
                     Triple(Tab.Settings, Icons.Filled.Settings, "Настройки"),
-                )) NavigationBarItem(tab == t, { m.tab.value = t }, { Icon(icon, null) }, label = { Text(label) })
+                )) NavigationBarItem(tab == t, { m.tab.value = t }, {
+                    BadgedBox({ if (t == Tab.Settings && update != null) Badge(Modifier.semantics { contentDescription = "Есть обновление" }, containerColor = dotColor) }) { Icon(icon, null) }
+                }, label = { Text(label) })
             }
         },
     ) { pad ->

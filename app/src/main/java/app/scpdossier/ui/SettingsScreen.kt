@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -16,6 +17,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import app.scpdossier.AppModel
+import app.scpdossier.BuildConfig
+import app.scpdossier.NewVersion
+import app.scpdossier.REPO
 import app.scpdossier.Theme
 import app.scpdossier.Update
 import app.scpdossier.data.SITE
@@ -32,6 +36,7 @@ fun SettingsScreen(m: AppModel) {
     val s by app.settings.collectAsStateWithLifecycle()
     val update by app.update.collectAsStateWithLifecycle()
     val updatedAt by app.updatedAt.collectAsStateWithLifecycle()
+    val newVersion by app.updater.available.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var cache by remember { mutableStateOf<Long?>(null) }
@@ -39,6 +44,7 @@ fun SettingsScreen(m: AppModel) {
     LaunchedEffect(Unit) { cache = app.pages.cacheSize() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        newVersion?.let { UpdateRow(it, app.updater::install); HorizontalDivider() }
         Heading("Тема")
         for (t in Theme.entries) ListItem({ Text(t.label) }, Modifier.selectable(s.theme == t) { app.set(s.copy(theme = t)) }, leadingContent = { RadioButton(s.theme == t, null) })
         HorizontalDivider()
@@ -67,7 +73,8 @@ fun SettingsScreen(m: AppModel) {
         )
         HorizontalDivider()
         ListItem({ Text("Источник") }, Modifier.clickable { openInBrowser(context, Uri.parse(SITE)) }, supportingContent = { Text("scpfoundation.net. Статьи написаны и переведены участниками сайта") })
-        ListItem({ Text("Лицензия") }, Modifier.clickable { openInBrowser(context, Uri.parse(LICENSE)) }, supportingContent = { Text("CC BY-SA 3.0") })
+        ListItem({ Text("Лицензия статей") }, Modifier.clickable { openInBrowser(context, Uri.parse(LICENSE)) }, supportingContent = { Text("CC BY-SA 3.0") })
+        ListItem({ Text("Версия ${BuildConfig.VERSION_NAME}") }, Modifier.clickable { openInBrowser(context, Uri.parse(REPO)) }, supportingContent = { Text("Исходный код на GitHub") })
     }
     if (ask) AlertDialog(
         { ask = false },
@@ -79,6 +86,19 @@ fun SettingsScreen(m: AppModel) {
 }
 
 const val LICENSE = "https://creativecommons.org/licenses/by-sa/3.0/deed.ru"
+
+@Composable
+private fun UpdateRow(v: NewVersion, install: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+        Text("Доступна версия ${v.release.version}", style = MaterialTheme.typography.bodyLarge)
+        val percent = v.percent
+        Text(
+            if (percent != null) "Скачиваю, $percent %" else v.error?.let { "$it." } ?: String.format(Locale.forLanguageTag("ru"), "%.1f МБ", v.release.size / 1e6),
+            style = MaterialTheme.typography.bodyMedium, color = if (v.error != null) dotColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Button(install, enabled = v.percent == null) { Text("Обновить") }
+}
 
 @Composable
 private fun Heading(s: String) = Text(s, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)

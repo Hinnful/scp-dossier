@@ -41,6 +41,8 @@ fun AppTheme(dark: Boolean, content: @Composable () -> Unit) = CompositionLocalP
     MaterialTheme(if (dark) Dark else Light, content = content)
 }
 
+val dotColor @Composable get() = Color(if (LocalDark.current) 0xFFF28B82 else 0xFFB3261E)
+
 /** Always shown next to the class name, never alone. */
 @Composable
 fun classColor(tag: String): Color {

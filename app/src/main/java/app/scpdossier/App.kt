@@ -39,6 +39,7 @@ class App : Application() {
         val j = JSONObject(assets.open("en-ratings.json").bufferedReader().use { it.readText() })
         j.keys().asSequence().associateWith { j.getInt(it) }
     }
+    val updater by lazy { Updater(this) }
     private val offline by lazy { Offline(this) }
 
     override fun onCreate() {
