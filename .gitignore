@@ -7,3 +7,4 @@ native/target
 native/target-host
 .kotlin
 native/env.local.sh
+.axiom/

@@ -1,0 +1,8 @@
+{
+  "version": 4,
+  "files": {
+    "closed-screens/closed-screens.gradle.kts": "f756a0848f9473cb70ce37708366786dddf6a99abd5e83a1f71b89969b366221",
+    "library/src/test/java/app/library/ContrastTest.kt": "1a0c8725f4fe5c644b9d03d3a2702bee0c97deec5bb3d1f23fd761844dc17ce9",
+    ".claude/rules/closed-screens.md": "c66c1a1f9cbb795da1ec264e108d8fc29b15a60122e5bea14729ff1110f0085a"
+  }
+}
