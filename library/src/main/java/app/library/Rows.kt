@@ -1,5 +1,14 @@
 package app.library
 
+import kotlin.math.abs
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -16,6 +25,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** What stands at the end of an article's row. */
@@ -120,7 +130,7 @@ fun Rows(series: Boolean = false, place: Place? = null, reset: Any? = null, rows
     LazyColumn(Modifier.fillMaxSize(), state) { RowsScope(this, series).rows() }
 }
 
-/** A long list in named groups, with a tab for each that leads to it and follows the scroll. */
+/** A long list in named groups, with a tab for each that leads to it and follows the scroll. A swipe sideways leads to the next group or the one before. */
 class TabGroup<T>(val tab: String, val label: String, val items: List<T>)
 
 @Composable
@@ -128,14 +138,43 @@ fun <T> GroupedRows(groups: List<TabGroup<T>>, key: (T) -> String, look: @Compos
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val starts = remember(groups) { groups.runningFold(0) { n, g -> n + g.items.size + 1 } }
+    // The last groups may be too short to reach the top, so the chosen one is kept until the list is dragged.
+    var chosen by remember(groups) { mutableStateOf<Int?>(null) }
+    val dragged by state.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) chosen = null }
     val current by remember(groups) { derivedStateOf {
-        if (!state.canScrollForward && state.canScrollBackward) groups.lastIndex else starts.indexOfLast { it <= state.firstVisibleItemIndex }.coerceIn(0, maxOf(groups.lastIndex, 0))
+        chosen ?: if (!state.canScrollForward && state.canScrollBackward) groups.lastIndex else starts.indexOfLast { it <= state.firstVisibleItemIndex }.coerceIn(0, maxOf(groups.lastIndex, 0))
     } }
+    suspend fun go(i: Int) { chosen = i; state.scrollToItem(starts[i]) }
+    var aside by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
     Stack(Modifier.fillMaxSize()) {
         if (groups.size > 1) PrimaryScrollableTabRow(current, edgePadding = Space.s, minTabWidth = Measure.tab) {
-            groups.forEachIndexed { i, g -> Tab(i == current, { scope.launch { state.scrollToItem(starts[i]) } }, text = { Text(g.tab) }, unselectedContentColor = Ink.Dim.color) }
+            groups.forEachIndexed { i, g -> Tab(i == current, { scope.launch { go(i) } }, text = { Text(g.tab) }, unselectedContentColor = Ink.Dim.color) }
         }
-        LazyColumn(Modifier.fillMaxSize(), state) { with(RowsScope(this, true)) { for (g in groups) { group(g.label); articles(g.items, key, look, hold, press = press) } } }
+        BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+            val width = constraints.maxWidth.toFloat()
+            fun beside(x: Float) = (if (x < 0) current + 1 else current - 1).takeIf { it in groups.indices }
+            val swipe = rememberDraggableState { by ->
+                val x = aside + by
+                aside = if (beside(x) == null) 0f else x
+            }
+            LazyColumn(
+                Modifier.fillMaxSize().draggable(swipe, Orientation.Horizontal, enabled = groups.size > 1, onDragStarted = { settling?.cancel() }, onDragStopped = { speed ->
+                    val x = aside
+                    val to = beside(x).takeIf { x != 0f && (abs(x) > width / 3 || abs(speed) > width && speed * x > 0) }
+                    settling = scope.launch {
+                        if (to != null) {
+                            val out = if (x < 0) -width else width
+                            animate(x, out, animationSpec = tween(120)) { v, _ -> aside = v }
+                            go(to)
+                            aside = -out
+                        }
+                        animate(aside, 0f, animationSpec = tween(180)) { v, _ -> aside = v }
+                    }
+                }).graphicsLayer { translationX = aside }, state,
+            ) { with(RowsScope(this, true)) { for (g in groups) { group(g.label); articles(g.items, key, look, hold, press = press) } } }
+        }
     }
 }
 
