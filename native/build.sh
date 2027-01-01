@@ -12,5 +12,5 @@ for t in aarch64-linux-android:arm64-v8a x86_64-linux-android:x86_64; do
   export "CC_$V=$N/${T}29-clang" "AR_$V=$N/llvm-ar" "CARGO_TARGET_${V^^}_LINKER=$N/${T}29-clang"
   export "CARGO_TARGET_${V^^}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384 $MAP"
   cargo build --release -p ftmljni --lib --target "$T"
-  install -D "target/$T/release/libftmljni.so" "../app/src/main/jniLibs/${t##*:}/libftmljni.so"
+  install -D "target/$T/release/libftmljni.so" "../model/src/main/jniLibs/${t##*:}/libftmljni.so"
 done

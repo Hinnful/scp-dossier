@@ -3,9 +3,10 @@ package app.scpdossier.data
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import android.webkit.MimeTypeMap
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
+import app.library.Ask
+import app.library.PageNote
+import app.library.Reply
+import app.library.SitePage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -14,6 +15,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.net.URLConnection
 import java.security.MessageDigest
 
 class NoSuchPage : IOException()
@@ -150,13 +152,13 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
 
     suspend fun markReady(id: String) = dao.put(PageBlobRow(id, "ready:$id"))
 
+    fun sitePage(page: Page, note: PageNote? = null) = SitePage("$SITE/${page.id}", page.title, page.body, USER_AGENT, note) { answer(page, it) }
+
     /** Serves every request of the article page: saved copy first, then the network. */
-    fun intercept(page: Page, html: String, r: WebResourceRequest): WebResourceResponse? {
+    private fun answer(page: Page, r: Ask): Reply? {
         val url = r.url
-        if (url.scheme != "http" && url.scheme != "https") return null
         val host = url.host.orEmpty()
         val path = url.path.orEmpty()
-        if (r.isForMainFrame) return ok("text/html", html.toByteArray())
         if (host.endsWith("googletagmanager.com") || host.endsWith("google-analytics.com")) return empty(204)
         val ours = host in SITE_HOSTS
         if (ours && path.startsWith("/local--html/")) {
@@ -169,21 +171,21 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
             ours && path.startsWith("/local--") -> MEDIA + url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
             ours && path.startsWith("/-/static/") -> SITE + url.encodedPath
             ours -> return empty(404)
-            r.method != "GET" || r.requestHeaders.keys.any { it.equals("Range", true) } -> return null
-            r.requestHeaders["Accept"]?.startsWith("text/html") == true -> return null
+            r.method != "GET" || r.headers.keys.any { it.equals("Range", true) } -> return null
+            r.headers["Accept"]?.startsWith("text/html") == true -> return null
             else -> "https://$host" + url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
         }
-        if (r.requestHeaders.keys.any { it.equals("Range", true) } && ours) return ranged(target)
+        if (r.headers.keys.any { it.equals("Range", true) } && ours) return ranged(target)
         return runBlocking { resource(page.id, target) }
     }
 
     /** Sound and video are streamed and not kept. */
-    private fun ranged(url: String): WebResourceResponse? = try {
+    private fun ranged(url: String): Reply? = try {
         val r = Net.get(url)
-        WebResourceResponse(mime(url, r.header("content-type")), null, 200, "OK", CORS, r.body.byteStream())
+        Reply(mime(url, r.header("content-type")), null, 200, "OK", CORS, r.body.byteStream())
     } catch (e: IOException) { empty(504) }
 
-    private suspend fun resource(page: String, url: String): WebResourceResponse {
+    private suspend fun resource(page: String, url: String): Reply {
         val old = saved(url)
         val stale = old != null && "/-/static/" in url && System.currentTimeMillis() - old.first.savedAt > 7 * DAY
         if (old != null && !stale) {
@@ -202,15 +204,15 @@ class Pages(context: Context, private val dao: Dao, private val titleOf: (String
     }
 
     private fun mime(url: String, header: String?) = header?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }
-        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(url.substringBefore('?').substringAfterLast('.')) ?: "application/octet-stream"
+        ?: URLConnection.guessContentTypeFromName(url.substringBefore('?')) ?: "application/octet-stream"
 
-    private fun ok(mime: String, bytes: ByteArray): WebResourceResponse {
+    private fun ok(mime: String, bytes: ByteArray): Reply {
         val text = mime.startsWith("text/") || "javascript" in mime || "json" in mime
-        return WebResourceResponse(mime, if (text) "utf-8" else null, 200, "OK", CORS, ByteArrayInputStream(bytes))
+        return Reply(mime, if (text) "utf-8" else null, 200, "OK", CORS, ByteArrayInputStream(bytes))
     }
 
     private fun empty(code: Int) =
-        WebResourceResponse("text/plain", "utf-8", code, "None", CORS, ByteArrayInputStream(ByteArray(0)))
+        Reply("text/plain", "utf-8", code, "None", CORS, ByteArrayInputStream(ByteArray(0)))
 
     /** A restored backup knows about saved articles but has no files of them. */
     suspend fun forgetLost() = withContext(Dispatchers.IO) {

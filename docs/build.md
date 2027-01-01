@@ -20,7 +20,7 @@ APK появится в `app/build/outputs/apk/release`
 
 ## Релиз
 
-1. Увеличь `versionCode` и `versionName` в `app/build.gradle.kts`, запиши изменения в `CHANGELOG.md`
+1. Увеличь `versionCode` в `app/build.gradle.kts` и `version` в `build.gradle.kts`, запиши изменения в `CHANGELOG.md`
 2. Собери подписанный APK
 3. Создай релиз на GitHub с тегом вида `v1.1` и приложи один файл `.apk`
 
@@ -28,7 +28,7 @@ APK появится в `app/build/outputs/apk/release`
 
 ## Движок разметки
 
-Готовые библиотеки лежат в `app/src/main/jniLibs`. Пересобирать их нужно после правок в `native`. Скрипт работает на Linux x86_64, для него нужны Rust с целями `aarch64-linux-android` и `x86_64-linux-android`, а также Android NDK:
+Готовые библиотеки лежат в `model/src/main/jniLibs`. Пересобирать их нужно после правок в `native`. Скрипт работает на Linux x86_64, для него нужны Rust с целями `aarch64-linux-android` и `x86_64-linux-android`, а также Android NDK:
 
     ANDROID_NDK_HOME=/path/to/ndk native/build.sh
 

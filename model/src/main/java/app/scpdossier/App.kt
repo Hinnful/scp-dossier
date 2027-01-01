@@ -1,6 +1,7 @@
 package app.scpdossier
 
 import android.app.Application
+import app.scpdossier.model.BuildConfig
 import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.*
@@ -33,6 +34,7 @@ sealed interface Update {
 }
 
 class App : Application() {
+    val version get() = BuildConfig.VERSION_NAME
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val dao by lazy { Db.open(this).dao() }
     val pages by lazy { Pages(this, dao, { catalog.value?.byId?.get(it) }) { catalog.value?.articles.orEmpty() } }

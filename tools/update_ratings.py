@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refreshes app/src/main/assets/en-ratings.json with upvotes from the English wiki.
+"""Refreshes model/src/main/assets/en-ratings.json with upvotes from the English wiki.
 
 Run on the computer (downloads about 60 MB), then rebuild the app:
     python3 tools/update_ratings.py [output file]
@@ -10,7 +10,7 @@ import sys
 import urllib.request
 
 BASE = "https://raw.githubusercontent.com/scp-data/scp-api/main/docs/data/scp/{}/index.json"
-OUT = pathlib.Path(__file__).resolve().parent.parent / "app/src/main/assets/en-ratings.json"
+OUT = pathlib.Path(__file__).resolve().parent.parent / "model/src/main/assets/en-ratings.json"
 
 ratings = {}
 for part in ("items", "tales", "goi"):

@@ -2,7 +2,6 @@ package app.scpdossier
 
 import android.app.Application
 import android.net.Uri
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -52,7 +51,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     val actions = MutableStateFlow<Article?>(null)
     val notices = MutableSharedFlow<Notice>(extraBufferCapacity = 4)
     val filters = MutableStateFlow(readFilters())
-    val listState = LazyListState(app.prefs.getInt("listIndex", 0), app.prefs.getInt("listOffset", 0))
+    /** Where the rating list was left: the first row on screen and how far it is scrolled. */
+    var listPlace = app.prefs.getInt("listIndex", 0) to app.prefs.getInt("listOffset", 0)
     val opened = MutableStateFlow(saved.get<ArrayList<String>>("opened").orEmpty().map { s -> Opened(s.substringBefore('|'), part = s.substringAfter('|', "").toIntOrNull()) })
     val states = app.dao.states().map { l -> l.associateBy { it.id } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
@@ -100,10 +100,6 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     val unfinished = list { s -> s.openedAt.takeIf { !s.read } }
 
     init {
-        // A changed query or filter starts the list from the top; the saved place belongs to the old one.
-        viewModelScope.launch {
-            listing.filterNotNull().map { it.key }.distinctUntilChanged().drop(1).collect { listState.scrollToItem(0) }
-        }
         viewModelScope.launch { opened.collect { saved["opened"] = ArrayList(it.map { o -> o.id + (o.part?.let { n -> "|$n" } ?: "") }) } }
         viewModelScope.launch { tab.collect { saved["tab"] = it.ordinal } }
         viewModelScope.launch { query.collect { saved["query"] = it } }
@@ -114,8 +110,8 @@ class AppModel(application: Application, private val saved: SavedStateHandle) : 
     }
 
     fun saveListPlace() = app.prefs.edit {
-        putInt("listIndex", if (query.value.isBlank()) listState.firstVisibleItemIndex else 0)
-        putInt("listOffset", if (query.value.isBlank()) listState.firstVisibleItemScrollOffset else 0)
+        putInt("listIndex", if (query.value.isBlank()) listPlace.first else 0)
+        putInt("listOffset", if (query.value.isBlank()) listPlace.second else 0)
     }
 
     fun set(f: Filters) {

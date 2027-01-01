@@ -4,7 +4,7 @@
   ],
   "acceptance": "The debug app on the emulator: adb presses, types and swipes as a reader would, and a screenshot or a uiautomator dump asserts what the screen shows. How an article page looks is checked by tools/check_articles.py",
   "base": "main",
-  "version": "app/build.gradle.kts",
+  "version": "build.gradle.kts",
   "merge": "direct",
   "public": true,
   "ships": "A release follows the section \"Релиз\" of docs/build.md: a signed APK as the one file of a GitHub release tagged like v1.1. The app finds the new version by that tag.",

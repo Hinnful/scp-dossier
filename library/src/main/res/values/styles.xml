@@ -1,0 +1,5 @@
+<resources>
+    <!-- The article page reads isLightTheme to choose dark or light. -->
+    <style name="ArticleDark" parent="@android:style/Theme.Material.NoActionBar" />
+    <style name="ArticleLight" parent="@android:style/Theme.Material.Light.NoActionBar" />
+</resources>

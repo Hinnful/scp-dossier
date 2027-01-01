@@ -1,5 +1,6 @@
 package app.scpdossier
 
+import app.scpdossier.model.BuildConfig
 import android.content.Intent
 import androidx.core.content.edit
 import androidx.core.net.toUri

@@ -55,12 +55,3 @@ The ban, the contrast test and this text come from Playbook and are the same in 
 here, and an edit of such a file is refused by name. What is this project's stands in `closed-screens/settings.json`, in the library and in rules of its
 own beside this file. A change of the core is made in Playbook and comes here when the owner asks for an update (`/playbook:update-core`);
 asking is the owner's yes to it.
-
-## Moving a whole app here
-
-The shared base first: values, the drawing, buttons, fields, menus, windows. Then a folder of parts per area, one area at a time, its screens
-closed in the same change. Before touching an area, take pictures of every screen of it and the place, size and colour of every word, plate and
-icon; after, take them again and compare: words alone miss an icon that slid. Press every control in the old and the new and compare what each
-says. These comparisons serve the move and are thrown away with it. **Refuse the easy way, a screen carried whole into the library**: the
-handmade drawing only changes its folder. The ban stops one that still reads the app; one that is handed everything shows itself by its name, a screen's
-and not a role's. Each report says which screens are closed and which are not; a closed one never opens again.

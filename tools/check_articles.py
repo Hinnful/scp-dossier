@@ -14,7 +14,7 @@ def pick():
     req = urllib.request.Request('https://scpfoundation.net/api/articles', headers={'User-Agent': 'SCPDossier (article check)'})
     d = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else json.load(urllib.request.urlopen(req))
     a = d if isinstance(d, list) else next(v for v in d.values() if isinstance(v, list))
-    up = json.load(open('app/src/main/assets/en-ratings.json'))
+    up = json.load(open('model/src/main/assets/en-ratings.json'))
     a = [x for x in a if ':' not in x['pageId']]
     has = lambda x, *t: all(i in x['tags'] for i in t)
     stars = lambda x: ((x.get('rating') or {}).get('value') or 0) * min(1, ((x.get('rating') or {}).get('votes') or 0) / 40)

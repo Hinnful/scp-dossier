@@ -1,5 +1,4 @@
 {
   "technology": "android",
-  "library": ":library",
-  "moving": true
+  "library": ":library"
 }

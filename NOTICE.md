@@ -10,7 +10,7 @@
 
 ## Рейтинг английской вики
 
-Файл `app/src/main/assets/en-ratings.json` содержит адреса страниц и их рейтинг. Данные взяты из [scp-data/scp-api](https://github.com/scp-data/scp-api)
+Файл `model/src/main/assets/en-ratings.json` содержит адреса страниц и их рейтинг. Данные взяты из [scp-data/scp-api](https://github.com/scp-data/scp-api)
 
 ## Шрифты
 
@@ -21,7 +21,7 @@
 
 ## Логотип
 
-`app/src/main/res/drawable-nodpi/scp_logo.png` сделан из `header-logo.svg` в [SCPru/RuFoundation](https://github.com/SCPru/RuFoundation). Эмблема Фонда распространяется по [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ru)
+`library/src/main/res/drawable-nodpi/scp_logo.png` сделан из `header-logo.svg` в [SCPru/RuFoundation](https://github.com/SCPru/RuFoundation). Эмблема Фонда распространяется по [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.ru)
 
 ## Статьи
 

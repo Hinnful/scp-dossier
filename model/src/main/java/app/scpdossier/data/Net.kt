@@ -1,7 +1,7 @@
 package app.scpdossier.data
 
 import android.util.JsonReader
-import app.scpdossier.BuildConfig
+import app.scpdossier.model.BuildConfig
 import android.util.JsonToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
