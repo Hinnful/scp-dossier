@@ -13,7 +13,7 @@ android {
         applicationId = "app.scpdossier"
         minSdk = 29
         targetSdk = 37
-        versionCode = 5
+        versionCode = 6
         versionName = rootProject.extra["version"] as String
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
